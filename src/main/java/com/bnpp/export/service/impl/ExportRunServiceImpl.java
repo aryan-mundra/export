@@ -27,6 +27,8 @@ import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -85,8 +87,21 @@ public class ExportRunServiceImpl implements ExportRunService {
                 finish(jobId, "COMPLETED", "No subscribers");
                 return;
             }
-            for (SubscriberProfile subscriber : recipients) {
-                sendFile(job, subscriber, null);
+            // The file is the same for every subscriber: it is built from the database once, then copied.
+            StorageService.PendingFile body = storage.reserve("send_" + jobId, job.getDataVersionId(), "xml");
+            try {
+                Built built = null;
+                try {
+                    built = new Built(body.temp(), write(job, body.temp()));
+                } catch (RuntimeException ex) {
+                    // Each subscriber then writes its own file, and fails with the reason if it fails again (retryable).
+                    log.warn("Export job {}: the shared file could not be built", jobId, ex);
+                }
+                for (SubscriberProfile subscriber : recipients) {
+                    sendFile(job, subscriber, null, built);
+                }
+            } finally {
+                storage.discard(body);
             }
             settle(jobId);
         } catch (RuntimeException | Error ex) {
@@ -127,7 +142,7 @@ public class ExportRunServiceImpl implements ExportRunService {
         job.setStatus("IN_PROGRESS");
         job.setErrorMessage(null);
         jobs.save(job);
-        sendFile(job, support.requireSubscriber(file.getSubscriberId()), file);
+        sendFile(job, support.requireSubscriber(file.getSubscriberId()), file, null);
         settle(jobId);
         return jobService.job(jobId);
     }
@@ -143,8 +158,15 @@ public class ExportRunServiceImpl implements ExportRunService {
         return recipients;
     }
 
-    /** Builds and delivers one subscriber's file. {@code existing} is the failed file being retried, or null. */
-    private void sendFile(ExportJob job, SubscriberProfile subscriber, ExportJobSubscriberStatus existing) {
+    /** The send's file, already written: where it is and how many records it holds. */
+    private record Built(Path path, long records) {
+    }
+
+    /**
+     * Builds and delivers one subscriber's file. {@code existing} is the failed file being retried, or null;
+     * {@code built} is the send's file to copy, or null to write it from the database.
+     */
+    private void sendFile(ExportJob job, SubscriberProfile subscriber, ExportJobSubscriberStatus existing, Built built) {
         ExportJobSubscriberStatus file = existing == null ? new ExportJobSubscriberStatus() : existing;
         file.setExportJobId(job.getId());
         file.setSubscriberId(subscriber.getId());
@@ -156,13 +178,13 @@ public class ExportRunServiceImpl implements ExportRunService {
         file = files.save(file);
         audit.job(job.getId(), subscriber.getId(), "SUBSCRIBER_STARTED", subscriber.getName());
         try {
-            ExportFile built = writeFile(job, subscriber, file);
-            DeliveryRecord delivered = deliverWithRetry(subscriber, built, job, file);
+            ExportFile written = writeFile(job, subscriber, file, built);
+            DeliveryRecord delivered = deliverWithRetry(subscriber, written, job, file);
             file.setArchivePath(delivered.getArchivePath());
             file.setStatus("COMPLETED");
             file.setCompletedAt(LocalDateTime.now());
             files.save(file);
-            audit.job(job.getId(), subscriber.getId(), "DELIVERY_SUCCESS", built.getFileName() + " (" + job.getListName() + " data version "
+            audit.job(job.getId(), subscriber.getId(), "DELIVERY_SUCCESS", written.getFileName() + " (" + job.getListName() + " data version "
                     + job.getDataVersionNumber() + ", " + file.getRecords() + " records, tracking " + delivered.getCftTrackingId() + ")");
         } catch (RuntimeException | Error ex) {
             // Errors too (out of memory, a broken deployment): a subscriber must never stay "In progress".
@@ -177,22 +199,37 @@ public class ExportRunServiceImpl implements ExportRunService {
         }
     }
 
-    /** Writes the stored data version as XML into a new file, moved to its final name only once complete. */
-    private ExportFile writeFile(ExportJob job, SubscriberProfile subscriber, ExportJobSubscriberStatus file) {
+    /** Writes the stored data version as XML into {@code target} and returns the number of records. */
+    private long write(ExportJob job, Path target) {
+        try (Writer out = Files.newBufferedWriter(target, StandardCharsets.UTF_8)) {
+            return dataVersions.writeXml(job.getDataVersionId(), out);
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Unable to write the export file: " + ex.getMessage(), ex);
+        }
+    }
+
+    /**
+     * Writes a subscriber's file (a copy of the send's file, or from the database), moved to its final name only once
+     * complete.
+     */
+    private ExportFile writeFile(ExportJob job, SubscriberProfile subscriber, ExportJobSubscriberStatus file, Built built) {
         StorageService.PendingFile pending = storage.reserve(subscriber.getName(), job.getDataVersionId(), "xml");
         boolean committed = false;
         try {
             long count;
-            try (Writer out = Files.newBufferedWriter(pending.temp(), StandardCharsets.UTF_8)) {
-                count = dataVersions.writeXml(job.getDataVersionId(), out);
+            if (built == null) {
+                count = write(job, pending.temp());
+            } else {
+                Files.copy(built.path(), pending.temp(), StandardCopyOption.REPLACE_EXISTING);
+                count = built.records();
             }
-            ExportFile built = storage.commit(pending, FORMAT);
+            ExportFile written = storage.commit(pending, FORMAT);
             committed = true;
             file.setRecords(toInt(count));
-            file.setFilePath(built.getFilePath());
-            file.setFileSizeBytes(built.getFileSize());
+            file.setFilePath(written.getFilePath());
+            file.setFileSizeBytes(written.getFileSize());
             files.save(file);
-            return built;
+            return written;
         } catch (IOException ex) {
             throw new UncheckedIOException("Unable to write the export file: " + ex.getMessage(), ex);
         } finally {

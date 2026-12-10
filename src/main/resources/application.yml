@@ -35,6 +35,13 @@ spring:
     hibernate:
       ddl-auto: none
     open-in-view: false
+    properties:
+      # Rows per round trip to Oracle (its driver's default is 10).
+      hibernate.jdbc.fetch_size: 500
+  jdbc:
+    template:
+      # Rows per round trip for the module's own SQL: the source tables are read 500 rows at a time.
+      fetch-size: 500
   # Jackson 3 writes dates as ISO text already. Properties keep the order the classes declare, as with Jackson 2,
   # so the JSON of the API is the same as before the move to Spring Boot 4.
   jackson:

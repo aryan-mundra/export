@@ -70,10 +70,11 @@ public class FormatTemplateServiceImpl implements FormatTemplateService {
     public List<FormatTemplateResponse> list() {
         // Every version with its columns and subscribers in three queries, however many versions there are
         // (the List and Approvals pages poll this).
-        List<FormatFilter> filters = filterRepository.findAllByOrderByTemplateIdAscIdAsc();
+        Map<Long, List<FormatFilter>> filters = filterRepository.findAllByOrderByTemplateIdAscIdAsc().stream()
+                .collect(Collectors.groupingBy(FormatFilter::getTemplateId));
         Map<Long, List<FormatField>> fields = fieldRepository.findAllByOrderByTemplateIdAscPositionAsc().stream()
                 .collect(Collectors.groupingBy(FormatField::getTemplateId));
-        fields.forEach((templateId, columns) -> attachFilters(columns, filters.stream().filter(f -> templateId.equals(f.getTemplateId())).toList()));
+        fields.forEach((templateId, columns) -> attachFilters(columns, filters.getOrDefault(templateId, List.of())));
         Map<Long, List<String>> usedBy = subscriberRepository.findByTemplateFamilyIdIsNotNullOrderByNameAsc().stream()
                 .collect(Collectors.groupingBy(SubscriberProfile::getTemplateFamilyId,
                         Collectors.mapping(SubscriberProfile::getName, Collectors.toList())));
@@ -268,11 +269,18 @@ public class FormatTemplateServiceImpl implements FormatTemplateService {
 
     /** Puts each column's chosen values on the column (by table and column name). */
     private static void attachFilters(List<FormatField> fields, List<FormatFilter> filters) {
-        for (FormatField field : fields) {
-            field.setFilterValues(filters.stream()
-                    .filter(f -> f.getSourceTable().equalsIgnoreCase(field.getSourceTable()) && f.getSourceColumn().equalsIgnoreCase(field.getSourceColumn()))
-                    .map(FormatFilter::getFilterValue).toList());
+        Map<String, List<String>> values = new HashMap<>();
+        for (FormatFilter filter : filters) {
+            values.computeIfAbsent(columnKey(filter.getSourceTable(), filter.getSourceColumn()), ignored -> new ArrayList<>())
+                    .add(filter.getFilterValue());
         }
+        for (FormatField field : fields) {
+            field.setFilterValues(List.copyOf(values.getOrDefault(columnKey(field.getSourceTable(), field.getSourceColumn()), List.of())));
+        }
+    }
+
+    private static String columnKey(String table, String column) {
+        return table.toLowerCase(Locale.ROOT) + '\u0000' + column.toLowerCase(Locale.ROOT);
     }
 
     private static FormatField field(String table, String column, String header, String joinColumn, String joinTarget) {

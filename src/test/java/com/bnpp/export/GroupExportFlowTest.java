@@ -3,6 +3,7 @@ package com.bnpp.export;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -15,8 +16,11 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -34,6 +38,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 class GroupExportFlowTest {
+
+    @Value("${export.storage.directory:data/exports}")
+    private String storageDirectory;
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -185,6 +192,25 @@ class GroupExportFlowTest {
         assertEquals(List.of(4), JsonPath.read(history, "$.jobs[*].totalRecords"));
         assertEquals(1, ((Number) JsonPath.read(asMaker(get("/api/dashboard")), "$.successfulJobs")).intValue());
         assertFalse(asMaker(get("/api/subscribers")).contains("\"lastFileName\":null"), "the subscriber shows its last file");
+
+        // ---- A send to two subscribers: the file is built once, and each receives the same bytes as the version's XML.
+        Number secondSubscriber = JsonPath.read(asMaker(post("/api/subscribers").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"MOON\",\"templateId\":" + family + "}")), "$.id");
+        String both = asMaker(post("/api/data-versions/" + second + "/send/review").contentType(MediaType.APPLICATION_JSON).content("{}"));
+        String bothToken = JsonPath.read(both, "$.reviewToken");
+        Number twoFilesJob = JsonPath.read(asMaker(post("/api/data-versions/" + second + "/send").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"subscriberIds\":[" + subscriberId + "," + secondSubscriber + "],\"reviewToken\":\"" + bothToken + "\"}")), "$.id");
+        String twoFiles = awaitFinished(twoFilesJob);
+        assertEquals(List.of("COMPLETED", "COMPLETED"), JsonPath.read(twoFiles, "$.subscribers[*].status"), twoFiles);
+        String expected = download(get("/api/data-versions/" + second + "/xml"));
+        for (Number file : JsonPath.<List<Number>>read(twoFiles, "$.subscribers[*].id")) {
+            String delivered = mockMvc.perform(get("/api/jobs/" + twoFilesJob + "/files/" + file).with(user("maker").roles("MAKER")))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            assertEquals(expected, delivered);
+        }
+        try (Stream<Path> left = Files.walk(Path.of(storageDirectory))) {
+            assertEquals(List.of(), left.filter(path -> path.toString().endsWith(".part")).toList(), "the send's shared file is removed");
+        }
     }
 
     private String awaitFinished(Number jobId) throws Exception {
