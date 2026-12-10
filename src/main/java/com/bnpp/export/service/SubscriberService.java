@@ -1,5 +1,6 @@
 package com.bnpp.export.service;
 
+import com.bnpp.export.dto.SubscriberChoiceResponse;
 import com.bnpp.export.dto.SubscriberPageResponse;
 import com.bnpp.export.dto.SubscriberRequest;
 import com.bnpp.export.dto.SubscriberResponse;
@@ -22,15 +23,15 @@ public interface SubscriberService {
     /** The formats a subscriber can be given. */
     List<String> formats();
 
-    /** Every subscriber, optionally searched by name, endpoint or list. */
     /**
-     * The subscribers matching {@code query} (name, endpoint, list, business line, region or scope; all when blank), by id;
-     * {@code active} and {@code endpointStatus}, when given, keep only those subscribers.
+     * A page of the subscribers matching {@code query} (name, endpoint, list, business line, region or scope; all when
+     * blank), by id; {@code limit} is at most 100. {@code active} and {@code endpointStatus}, when given, keep only those
+     * subscribers; {@code familyId}, when given, puts the subscribers of that list first (the send page).
      */
-    List<SubscriberResponse> list(String query, Boolean active, String endpointStatus);
+    SubscriberPageResponse page(String query, Boolean active, String endpointStatus, Long familyId, int offset, int limit);
 
-    /** A page of the subscribers matching {@code query}, by id; {@code limit} is at most 100. */
-    SubscriberPageResponse page(String query, int offset, int limit);
+    /** Every subscriber's id and number of files (one per format), by id, to tick them all without loading their rows. */
+    List<SubscriberChoiceResponse> choices(Boolean active, Long familyId);
 
     SubscriberResponse create(SubscriberRequest request);
 

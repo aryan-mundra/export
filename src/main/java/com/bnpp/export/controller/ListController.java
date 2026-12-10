@@ -1,6 +1,6 @@
 package com.bnpp.export.controller;
 
-import com.bnpp.export.dto.ListSummaryResponse;
+import com.bnpp.export.dto.ListPageResponse;
 import com.bnpp.export.repository.ListSummaryRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,9 +20,10 @@ public class ListController {
         this.lists = lists;
     }
 
-    /** Every list whose name contains {@code q} (all when blank), by name. */
+    /** A page of the lists whose name contains {@code q} (all when blank), by name; {@code limit} is at most 100. */
     @GetMapping
-    public List<ListSummaryResponse> list(@RequestParam(required = false) String q) {
-        return lists.find(q);
+    public ListPageResponse list(@RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int offset,
+                                 @RequestParam(defaultValue = "25") int limit) {
+        return lists.find(q, offset, limit);
     }
 }

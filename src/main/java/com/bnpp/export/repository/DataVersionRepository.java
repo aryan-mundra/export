@@ -63,11 +63,14 @@ public class DataVersionRepository {
         return jdbc.query("SELECT " + COLUMNS + " FROM " + VERSIONS + " WHERE id = ?", (rs, i) -> version(rs), id).stream().findFirst();
     }
 
-    /** The versions of one list newest first, or of every list when familyId is null. */
-    public List<DataVersion> findByFamily(Long familyId) {
-        String sql = "SELECT " + COLUMNS + " FROM " + VERSIONS + (familyId == null ? "" : " WHERE family_id = ?")
-                + " ORDER BY family_id, version_number DESC";
-        return familyId == null ? jdbc.query(sql, (rs, i) -> version(rs)) : jdbc.query(sql, (rs, i) -> version(rs), familyId);
+    /** One page of the versions of one list, newest first. */
+    public List<DataVersion> findByFamily(Long familyId, int offset, int limit) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM " + VERSIONS + " WHERE family_id = ? ORDER BY version_number DESC"
+                + " OFFSET ? ROWS FETCH NEXT ? ROWS ONLY", (rs, i) -> version(rs), familyId, offset, limit);
+    }
+
+    public long countByFamily(Long familyId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + VERSIONS + " WHERE family_id = ?", Long.class, familyId);
     }
 
     public Optional<DataVersion> findLatest(Long familyId) {

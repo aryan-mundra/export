@@ -62,6 +62,7 @@ com.bnpp.export
 - Values are read the same whatever the Oracle type (`SourceValues`): a whole NUMBER is `1`, not `1.0`; a decimal has
   no trailing zeros; a DATE without a time is a date; a CLOB is text. CHAR padding is ignored when related rows are
   matched to their parent.
+- Every list endpoint is paged (`offset`, `limit` ≤ 100, with a `total`); the screens use a "Find" box beside any menu of lists.
 - Large data is streamed or paged, never loaded whole: records 500 at a time, files written as they are read.
 
 ## Configuration

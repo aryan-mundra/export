@@ -67,7 +67,7 @@ class SubscriberSettingsTest {
         assertEquals("EMEA", JsonPath.read(updated, "$.region"));
 
         assertEquals(List.of("XML", "CSV"), JsonPath.read(asMaker(get("/api/subscribers/formats")), "$"));
-        assertEquals(List.of("Fresh"), JsonPath.read(asMaker(get("/api/subscribers?q=emea")), "$[*].name"), "search covers the region");
+        assertEquals(List.of("Fresh"), JsonPath.read(asMaker(get("/api/subscribers/page?q=emea")), "$.subscribers[*].name"), "search covers the region");
         String blank = asMaker(put("/api/subscribers/" + subscriber).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"Fresh\",\"businessLine\":\"  \",\"region\":\"\",\"templateId\":" + family + "}"));
         assertEquals((Object) null, JsonPath.read(blank, "$.businessLine"), "a blank setting is stored as no value (Oracle stores '' as null)");

@@ -34,7 +34,7 @@ class OwnerAccessTest {
     void theOwnerCanOnlyReview() throws Exception {
         // What the Approvals screen needs.
         for (String url : new String[]{"/api/format-templates/waiting", "/api/format-templates/counts",
-                "/api/subscribers?endpointStatus=PENDING"}) {
+                "/api/subscribers/page?endpointStatus=PENDING"}) {
             mockMvc.perform(get(url).with(user("approver").roles("APPROVER"))).andExpect(status().isOk());
         }
         // A decision on a version that does not exist is answered by the application (404), not refused.
@@ -45,9 +45,9 @@ class OwnerAccessTest {
         }
 
         // Everything else is for the List Manager.
-        for (String url : new String[]{"/api/dashboard", "/api/lists", "/api/jobs", "/api/subscribers", "/api/subscribers/page",
-                "/api/subscribers/formats", "/api/format-templates/tables", "/api/format-templates/page", "/api/format-templates?familyId=1",
-                "/api/format-templates/1/xml", "/api/format-templates/1/csv", "/api/data-versions?familyId=1", "/api/data-versions/1/xml",
+        for (String url : new String[]{"/api/dashboard", "/api/lists", "/api/jobs", "/api/subscribers/page", "/api/subscribers/ids",
+                "/api/subscribers/formats", "/api/format-templates/tables", "/api/format-templates/page", "/api/format-templates/versions?familyId=1",
+                "/api/format-templates/1/xml", "/api/format-templates/1/csv", "/api/data-versions?familyId=1&limit=1", "/api/data-versions/1/xml",
                 "/api/jobs/1"}) {
             mockMvc.perform(get(url).with(user("approver").roles("APPROVER"))).andExpect(status().isForbidden())
                     .andExpect(content().string("{\"message\":\"A List Owner can only approve, reject or request changes\"}"));

@@ -1,8 +1,10 @@
 package com.bnpp.export.repository;
 
+import com.bnpp.export.dto.ListPageResponse;
 import com.bnpp.export.dto.ListSummaryResponse;
 import com.bnpp.export.dto.ListSummaryResponse.DataRef;
 import com.bnpp.export.dto.ListSummaryResponse.VersionRef;
+import com.bnpp.export.util.OffsetPage;
 import com.bnpp.export.util.SqlUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -38,7 +40,10 @@ public class ListSummaryRepository {
                             FETCH FIRST 1 ROW ONLY) d
              WHERE LOWER(l.name) LIKE ? ESCAPE '\\'
              ORDER BY l.name, l.id
+            OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
             """;
+
+    private static final String COUNT = "SELECT COUNT(*) FROM ver_export_list l WHERE LOWER(l.name) LIKE ? ESCAPE '\\'";
 
     private final JdbcTemplate jdbc;
 
@@ -46,10 +51,17 @@ public class ListSummaryRepository {
         this.jdbc = jdbc;
     }
 
-    /** The lists whose name contains {@code query} (any case; every list when it is blank), by name. */
-    public List<ListSummaryResponse> find(String query) {
+    /**
+     * One page of the lists whose name contains {@code query} (any case; every list when it is blank), by name.
+     * {@code limit} is at most 100.
+     */
+    public ListPageResponse find(String query, int offset, int limit) {
         String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        return jdbc.query(SQL, (rs, i) -> row(rs), "%" + SqlUtils.likeEscape(needle) + "%");
+        String like = "%" + SqlUtils.likeEscape(needle) + "%";
+        OffsetPage page = OffsetPage.of(offset, limit);
+        long total = jdbc.queryForObject(COUNT, Long.class, like);
+        List<ListSummaryResponse> lists = jdbc.query(SQL, (rs, i) -> row(rs), like, page.offset(), page.limit());
+        return new ListPageResponse(total, (int) page.offset(), lists);
     }
 
     private static ListSummaryResponse row(ResultSet rs) throws SQLException {

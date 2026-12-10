@@ -3,6 +3,7 @@ package com.bnpp.export.service;
 import com.bnpp.export.dto.FormatFieldRequest;
 import com.bnpp.export.dto.FormatTemplateRequest;
 import com.bnpp.export.dto.FormatTemplatePageResponse;
+import com.bnpp.export.dto.ListVersionsResponse;
 import com.bnpp.export.dto.FormatTemplateResponse;
 import com.bnpp.export.dto.ReviewCountsResponse;
 import com.bnpp.export.entity.FormatField;
@@ -17,17 +18,17 @@ import java.util.Optional;
  */
 public interface FormatTemplateService {
 
-    /** Every version of every list, newest first per list. */
-    List<FormatTemplateResponse> list();
-
-    /** Every version of one list, newest first. */
-    List<FormatTemplateResponse> versions(Long familyId);
+    /** A page of the versions of one list, newest first, and its version in use; {@code limit} is at most 100. */
+    ListVersionsResponse versions(Long familyId, int offset, int limit);
 
     /** A page of versions whose name contains {@code query}, by name then newest first; {@code limit} is at most 100. */
     FormatTemplatePageResponse page(String query, int offset, int limit);
 
-    /** The versions waiting for a List Owner, oldest first, each with the version just before it when there is one. */
-    List<FormatTemplateResponse> waiting();
+    /**
+     * A page of the versions waiting for a List Owner, oldest first, followed by the version just before each of them when
+     * there is one (so a page holds what the Approvals cards need); {@code total} counts the waiting versions.
+     */
+    FormatTemplatePageResponse waiting(int offset, int limit);
 
     /** The sidebar's counts for the signed-in user. */
     ReviewCountsResponse counts();

@@ -4,6 +4,7 @@ import com.bnpp.export.dto.ColumnValuesResponse;
 import com.bnpp.export.dto.FormatFieldRequest;
 import com.bnpp.export.dto.FormatTemplateRequest;
 import com.bnpp.export.dto.FormatTemplatePageResponse;
+import com.bnpp.export.dto.ListVersionsResponse;
 import com.bnpp.export.dto.FormatTemplateResponse;
 import com.bnpp.export.dto.GroupPreviewResponse;
 import com.bnpp.export.dto.GroupTableResponse;
@@ -40,23 +41,26 @@ public class FormatTemplateController {
         this.groupExport = groupExport;
     }
 
-    /** Every version of every list, or with {@code familyId} every version of that list, newest first. */
-    @GetMapping
-    public List<FormatTemplateResponse> list(@RequestParam(required = false) Long familyId) {
-        return familyId == null ? templates.list() : templates.versions(familyId);
+    /**
+     * A page of the versions of one list, newest first, and its version in use ({@code limit} is at most 100): what the
+     * List page's editor and history read.
+     */
+    @GetMapping("/versions")
+    public ListVersionsResponse versions(@RequestParam Long familyId, @RequestParam(defaultValue = "0") int offset,
+                                         @RequestParam(defaultValue = "25") int limit) {
+        return templates.versions(familyId, offset, limit);
     }
 
-    /** A page of versions whose name contains {@code q}, by name then newest first; {@code limit} is at most 100. */
     @GetMapping("/page")
     public FormatTemplatePageResponse page(@RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int offset,
                                            @RequestParam(defaultValue = "25") int limit) {
         return templates.page(q, offset, limit);
     }
 
-    /** The versions waiting for a List Owner, oldest first, each with the version just before it (Approvals). */
+    /** A page of the versions waiting for a List Owner, oldest first, with the version before each (Approvals). */
     @GetMapping("/waiting")
-    public List<FormatTemplateResponse> waiting() {
-        return templates.waiting();
+    public FormatTemplatePageResponse waiting(@RequestParam(defaultValue = "0") int offset, @RequestParam(defaultValue = "25") int limit) {
+        return templates.waiting(offset, limit);
     }
 
     /** The sidebar's counts: versions waiting for approval, and lists sent back to the signed-in user. */

@@ -1,5 +1,6 @@
 package com.bnpp.export.service.impl;
 
+import com.bnpp.export.dto.DataVersionPageResponse;
 import com.bnpp.export.dto.DataVersionResponse;
 import com.bnpp.export.dto.FileDownload;
 import com.bnpp.export.dto.TakeVersionResponse;
@@ -19,6 +20,7 @@ import com.bnpp.export.service.DataVersionService;
 import com.bnpp.export.service.FormatTemplateService;
 import com.bnpp.export.service.TableGroupService;
 import com.bnpp.export.util.Hashing;
+import com.bnpp.export.util.OffsetPage;
 import com.bnpp.export.util.XmlNames;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -179,8 +181,10 @@ public class DataVersionServiceImpl implements DataVersionService {
     // ------------------------------------------------------------------ reading
 
     @Override
-    public List<DataVersionResponse> versions(Long familyId) {
-        return versions.findByFamily(familyId).stream().map(DataVersionResponse::from).toList();
+    public DataVersionPageResponse versions(Long familyId, int offset, int limit) {
+        OffsetPage page = OffsetPage.of(offset, limit);
+        return new DataVersionPageResponse(versions.countByFamily(familyId), (int) page.offset(),
+                versions.findByFamily(familyId, (int) page.offset(), page.limit()).stream().map(DataVersionResponse::from).toList());
     }
 
     @Override

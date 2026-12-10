@@ -194,7 +194,7 @@ class GroupExportFlowTest {
         assertEquals(1, ((Number) JsonPath.read(history, "$.total")).intValue());
         assertEquals(List.of(4), JsonPath.read(history, "$.jobs[*].totalRecords"));
         assertEquals(1, ((Number) JsonPath.read(asMaker(get("/api/dashboard")), "$.successfulJobs")).intValue());
-        assertFalse(asMaker(get("/api/subscribers")).contains("\"lastFileName\":null"), "the subscriber shows its last file");
+        assertFalse(asMaker(get("/api/subscribers/page")).contains("\"lastFileName\":null"), "the subscriber shows its last file");
 
         // ---- A send to two subscribers: the file is built once, and each receives the same bytes as the version's XML.
         Number secondSubscriber = JsonPath.read(asMaker(post("/api/subscribers").contentType(MediaType.APPLICATION_JSON)
@@ -205,6 +205,21 @@ class GroupExportFlowTest {
                 .content("{\"subscriberIds\":[" + subscriberId + "," + secondSubscriber + "],\"reviewToken\":\"" + bothToken + "\"}")), "$.id");
         String twoFiles = awaitFinished(twoFilesJob);
         assertEquals(List.of("COMPLETED", "COMPLETED"), JsonPath.read(twoFiles, "$.subscribers[*].status"), twoFiles);
+        // One page of a send's files and audit lines, and only the failed ones.
+        String firstFile = asMaker(get("/api/jobs/" + twoFilesJob + "?limit=1&auditLimit=1"));
+        assertEquals(2, ((Number) JsonPath.read(firstFile, "$.fileTotal")).intValue());
+        assertEquals(1, ((List<?>) JsonPath.read(firstFile, "$.subscribers")).size());
+        assertEquals(1, ((List<?>) JsonPath.read(firstFile, "$.audits")).size());
+        assertTrue(((Number) JsonPath.read(firstFile, "$.auditTotal")).intValue() > 1, "the audit trail has more lines than the page");
+        String secondFile = asMaker(get("/api/jobs/" + twoFilesJob + "?offset=1&limit=1"));
+        assertEquals(1, ((Number) JsonPath.read(secondFile, "$.fileOffset")).intValue());
+        assertEquals(List.of("MOON"), JsonPath.read(secondFile, "$.subscribers[*].subscriberName"));
+        assertEquals(0, ((Number) JsonPath.read(asMaker(get("/api/jobs/" + twoFilesJob + "?status=FAILED")), "$.fileTotal")).intValue());
+        // Data versions come a page at a time, newest first.
+        String versionPage = asMaker(get("/api/data-versions?familyId=" + family + "&limit=1"));
+        assertEquals(2, ((Number) JsonPath.read(versionPage, "$.total")).intValue());
+        assertEquals(List.of(2), JsonPath.read(versionPage, "$.versions[*].number"));
+        assertEquals(List.of(1), JsonPath.read(asMaker(get("/api/data-versions?familyId=" + family + "&offset=1&limit=1")), "$.versions[*].number"));
         String expected = download(get("/api/data-versions/" + second + "/xml"));
         for (Number file : JsonPath.<List<Number>>read(twoFiles, "$.subscribers[*].id")) {
             String delivered = mockMvc.perform(get("/api/jobs/" + twoFilesJob + "/files/" + file).with(user("maker").roles("MAKER")))

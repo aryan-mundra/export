@@ -16,6 +16,12 @@ public interface JobService {
 
     JobDetailResponse job(Long jobId);
 
+    /**
+     * A send with one page of its files (only those with {@code fileStatus} when given) and one page of its audit trail;
+     * each {@code limit} is at most 100.
+     */
+    JobDetailResponse job(Long jobId, String fileStatus, int fileOffset, int fileLimit, int auditOffset, int auditLimit);
+
     /** Whether a delivered file's archived copy still matches the hash recorded at delivery. */
     DeliveryProofResponse proof(Long jobId, Long fileId);
 

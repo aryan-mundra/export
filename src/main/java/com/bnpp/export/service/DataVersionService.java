@@ -1,5 +1,6 @@
 package com.bnpp.export.service;
 
+import com.bnpp.export.dto.DataVersionPageResponse;
 import com.bnpp.export.dto.DataVersionResponse;
 import com.bnpp.export.dto.FileDownload;
 import com.bnpp.export.dto.TakeVersionResponse;
@@ -18,8 +19,8 @@ public interface DataVersionService {
     /** Reads the list's current data: a new version when it changed, otherwise the newest one. */
     TakeVersionResponse take(Long familyId);
 
-    /** The versions of a list, newest first (every list when familyId is null). */
-    List<DataVersionResponse> versions(Long familyId);
+    /** A page of the versions of a list, newest first; {@code limit} is at most 100. */
+    DataVersionPageResponse versions(Long familyId, int offset, int limit);
 
     DataVersion get(Long id);
 

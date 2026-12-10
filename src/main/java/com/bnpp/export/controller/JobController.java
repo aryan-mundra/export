@@ -34,9 +34,15 @@ public class JobController {
         return jobs.jobs(q, offset, limit);
     }
 
+    /**
+     * A send with one page of its files ({@code offset}, {@code limit}; {@code status} keeps only COMPLETED, FAILED...) and
+     * one page of its audit trail ({@code auditOffset}, {@code auditLimit}); each limit is at most 100.
+     */
     @GetMapping("/{id}")
-    public JobDetailResponse job(@PathVariable Long id) {
-        return jobs.job(id);
+    public JobDetailResponse job(@PathVariable Long id, @RequestParam(required = false) String status,
+                                 @RequestParam(defaultValue = "0") int offset, @RequestParam(defaultValue = "25") int limit,
+                                 @RequestParam(defaultValue = "0") int auditOffset, @RequestParam(defaultValue = "25") int auditLimit) {
+        return jobs.job(id, status, offset, limit, auditOffset, auditLimit);
     }
 
     @PostMapping("/{jobId}/files/{fileId}/retry")

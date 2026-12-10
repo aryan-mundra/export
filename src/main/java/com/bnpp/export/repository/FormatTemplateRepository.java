@@ -7,12 +7,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface FormatTemplateRepository extends JpaRepository<FormatTemplate, Long> {
-
-    List<FormatTemplate> findAllByOrderByNameAscVersionNumberDesc();
 
     /** A page of every version, by name then newest version first. */
     Page<FormatTemplate> findAllByOrderByNameAscVersionNumberDesc(Pageable page);
@@ -20,18 +19,19 @@ public interface FormatTemplateRepository extends JpaRepository<FormatTemplate, 
     /** A page of the versions whose name contains the text (any case), by name then newest version first. */
     Page<FormatTemplate> findByNameContainingIgnoreCaseOrderByNameAscVersionNumberDesc(String text, Pageable page);
 
-    /** Every version of a list, newest first. */
-    List<FormatTemplate> findByFamilyIdOrderByVersionNumberDesc(Long familyId);
+    /** A page of the versions of a list, newest first. */
+    Page<FormatTemplate> findByFamilyIdOrderByVersionNumberDesc(Long familyId, Pageable page);
 
-    /** The versions waiting for a List Owner, oldest first, each with the version just before it (to show why it came back). */
+    /** A page of the versions waiting for a List Owner, oldest first. */
+    Page<FormatTemplate> findByStatusOrderByCreatedAtAscIdAsc(String status, Pageable page);
+
+    /** The version just before each of these (to show why a version came back); at most 1,000 ids: Oracle's limit for IN. */
     @Query("""
-            select t from FormatTemplate t
-             where t.status = 'PENDING'
-                or exists (select p.id from FormatTemplate p
-                            where p.status = 'PENDING' and p.familyId = t.familyId and p.versionNumber = t.versionNumber + 1)
-             order by t.createdAt, t.id
+            select p from FormatTemplate p
+             where exists (select t.id from FormatTemplate t
+                            where t.id in :ids and t.familyId = p.familyId and t.versionNumber = p.versionNumber + 1)
             """)
-    List<FormatTemplate> findWaitingWithPrevious();
+    List<FormatTemplate> findPreviousOf(@Param("ids") Collection<Long> ids);
 
     long countByStatus(String status);
 

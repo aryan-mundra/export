@@ -1,5 +1,6 @@
 package com.bnpp.export.controller;
 
+import com.bnpp.export.dto.DataVersionPageResponse;
 import com.bnpp.export.dto.DataVersionResponse;
 import com.bnpp.export.dto.ExportJobResponse;
 import com.bnpp.export.dto.SendRequest;
@@ -39,10 +40,11 @@ public class DataVersionController {
         this.sends = sends;
     }
 
-    /** The versions of a list, newest first (every list when no familyId). */
+    /** A page of the versions of a list, newest first; {@code limit} is at most 100. */
     @GetMapping
-    public List<DataVersionResponse> list(@RequestParam(required = false) Long familyId) {
-        return dataVersions.versions(familyId);
+    public DataVersionPageResponse list(@RequestParam Long familyId, @RequestParam(defaultValue = "0") int offset,
+                                        @RequestParam(defaultValue = "25") int limit) {
+        return dataVersions.versions(familyId, offset, limit);
     }
 
     /** Reads the list's data now: a new version when it changed, otherwise the newest one. */

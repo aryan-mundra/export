@@ -117,7 +117,7 @@ class GroupFilterTest {
         mockMvc.perform(post("/api/format-templates/" + id + "/approve").with(user("approver").roles("APPROVER"))).andExpect(status().isOk());
 
         // The list shows the same filters again.
-        List<String> shown = JsonPath.read(asMaker(get("/api/format-templates")), "$[?(@.id==" + id + ")].fields[?(@.sourceColumn=='city')].filterValues[*]");
+        List<String> shown = JsonPath.read(asMaker(get("/api/format-templates/page?limit=100")), "$.templates[?(@.id==" + id + ")].fields[?(@.sourceColumn=='city')].filterValues[*]");
         assertEquals(List.of("Paris"), shown);
 
         // The live XML and a stored data version both contain only what the filters keep.

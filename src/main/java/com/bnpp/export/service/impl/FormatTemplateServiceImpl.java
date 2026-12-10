@@ -3,6 +3,7 @@ package com.bnpp.export.service.impl;
 import com.bnpp.export.dto.FormatFieldRequest;
 import com.bnpp.export.dto.FormatTemplateRequest;
 import com.bnpp.export.dto.FormatTemplatePageResponse;
+import com.bnpp.export.dto.ListVersionsResponse;
 import com.bnpp.export.dto.FormatTemplateResponse;
 import com.bnpp.export.dto.ReviewCountsResponse;
 import com.bnpp.export.entity.ExportList;
@@ -39,6 +40,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -76,26 +78,21 @@ public class FormatTemplateServiceImpl implements FormatTemplateService {
     // ------------------------------------------------------------------ reading
 
     @Override
-    public List<FormatTemplateResponse> list() {
-        // Every version with its columns and subscribers in three queries, however many versions there are
-        // (the List and Approvals pages poll this).
-        Map<Long, List<FormatFilter>> filters = filterRepository.findAllByOrderByTemplateIdAscIdAsc().stream()
-                .collect(Collectors.groupingBy(FormatFilter::getTemplateId));
-        Map<Long, List<FormatField>> fields = fieldRepository.findAllByOrderByTemplateIdAscPositionAsc().stream()
-                .collect(Collectors.groupingBy(FormatField::getTemplateId));
-        fields.forEach((templateId, columns) -> attachFilters(columns, filters.getOrDefault(templateId, List.of())));
-        Map<Long, List<String>> usedBy = subscriberRepository.findByTemplateFamilyIdIsNotNullOrderByNameAsc().stream()
-                .collect(Collectors.groupingBy(SubscriberProfile::getTemplateFamilyId,
-                        Collectors.mapping(SubscriberProfile::getName, Collectors.toList())));
-        return templateRepository.findAllByOrderByNameAscVersionNumberDesc().stream()
-                .map(template -> toResponse(template, fields.getOrDefault(template.getId(), List.of()),
-                        usedBy.getOrDefault(template.getFamilyId(), List.of())))
-                .toList();
-    }
-
-    @Override
-    public List<FormatTemplateResponse> versions(Long familyId) {
-        return responses(templateRepository.findByFamilyIdOrderByVersionNumberDesc(familyId));
+    public ListVersionsResponse versions(Long familyId, int offset, int limit) {
+        OffsetPage page = OffsetPage.of(offset, limit);
+        Page<FormatTemplate> found = templateRepository.findByFamilyIdOrderByVersionNumberDesc(familyId, page);
+        List<FormatTemplate> shown = new ArrayList<>(found.getContent());
+        FormatTemplate inUse = templateRepository.findFirstByFamilyIdAndActiveTrueOrderByVersionNumberDesc(familyId).orElse(null);
+        boolean onPage = inUse != null && shown.stream().anyMatch(item -> item.getId().equals(inUse.getId()));
+        if (inUse != null && !onPage) {
+            shown.add(inUse);
+        }
+        List<FormatTemplateResponse> responses = responses(shown);
+        FormatTemplateResponse use = inUse == null ? null : responses.stream().filter(item -> item.id().equals(inUse.getId())).findFirst().orElse(null);
+        if (inUse != null && !onPage) {
+            responses = responses.subList(0, responses.size() - 1);
+        }
+        return new ListVersionsResponse(found.getTotalElements(), (int) page.offset(), responses, use);
     }
 
     @Override
@@ -109,8 +106,13 @@ public class FormatTemplateServiceImpl implements FormatTemplateService {
     }
 
     @Override
-    public List<FormatTemplateResponse> waiting() {
-        return responses(templateRepository.findWaitingWithPrevious());
+    public FormatTemplatePageResponse waiting(int offset, int limit) {
+        OffsetPage page = OffsetPage.of(offset, limit);
+        Page<FormatTemplate> found = templateRepository.findByStatusOrderByCreatedAtAscIdAsc("PENDING", page);
+        List<FormatTemplate> shown = new ArrayList<>(found.getContent());
+        shown.addAll(templateRepository.findPreviousOf(found.getContent().stream().map(FormatTemplate::getId).toList()));
+        shown.sort(Comparator.comparing(FormatTemplate::getCreatedAt).thenComparing(FormatTemplate::getId));
+        return new FormatTemplatePageResponse(found.getTotalElements(), (int) page.offset(), responses(shown));
     }
 
     @Override
@@ -127,9 +129,10 @@ public class FormatTemplateServiceImpl implements FormatTemplateService {
                 .collect(Collectors.groupingBy(FormatField::getTemplateId));
         fields.forEach((templateId, columns) -> attachFilters(columns, filters.getOrDefault(templateId, List.of())));
         List<Long> families = templates.stream().map(FormatTemplate::getFamilyId).filter(Objects::nonNull).toList();
-        Map<Long, List<String>> usedBy = SqlUtils.inChunks(families, subscriberRepository::findByTemplateFamilyIdInOrderByNameAsc).stream()
-                .collect(Collectors.groupingBy(SubscriberProfile::getTemplateFamilyId,
-                        Collectors.mapping(SubscriberProfile::getName, Collectors.toList())));
+        Map<Long, List<String>> usedBy = new HashMap<>();
+        for (Long family : new LinkedHashSet<>(families)) {
+            usedBy.put(family, usedBy(family));
+        }
         return templates.stream()
                 .map(template -> toResponse(template, fields.getOrDefault(template.getId(), List.of()),
                         usedBy.getOrDefault(template.getFamilyId(), List.of())))
@@ -435,9 +438,18 @@ public class FormatTemplateServiceImpl implements FormatTemplateService {
 
     // ------------------------------------------------------------------ responses
 
+    /** The first few subscribers of a list by name, then "and N more": a list can have thousands. */
     private List<String> usedBy(Long familyId) {
-        return familyId == null ? List.of() : subscriberRepository.findByTemplateFamilyIdOrderByNameAsc(familyId).stream()
-                .map(SubscriberProfile::getName).toList();
+        if (familyId == null) {
+            return List.of();
+        }
+        List<String> names = new ArrayList<>(subscriberRepository.findTop5ByTemplateFamilyIdOrderByNameAsc(familyId).stream()
+                .map(SubscriberProfile::getName).toList());
+        long more = subscriberRepository.countByTemplateFamilyId(familyId) - names.size();
+        if (more > 0) {
+            names.add("and " + more + " more");
+        }
+        return names;
     }
 
     private FormatTemplateResponse toResponse(FormatTemplate template) {

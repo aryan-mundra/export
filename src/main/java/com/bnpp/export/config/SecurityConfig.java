@@ -76,7 +76,7 @@ public class SecurityConfig {
         String path = request.getRequestURI();
         if ("GET".equals(request.getMethod())) {
             return path.equals("/api/auth/me") || path.equals("/api/format-templates/waiting") || path.equals("/api/format-templates/counts")
-                    || (path.equals("/api/subscribers") && "PENDING".equals(request.getParameter("endpointStatus")));
+                    || (path.equals("/api/subscribers/page") && "PENDING".equals(request.getParameter("endpointStatus")));
         }
         return "POST".equals(request.getMethod()) && OWNER_POSTS.matcher(path).matches();
     }

@@ -1,5 +1,6 @@
 package com.bnpp.export.service.impl;
 
+import com.bnpp.export.dto.SubscriberChoiceResponse;
 import com.bnpp.export.dto.SubscriberPageResponse;
 import com.bnpp.export.dto.SubscriberRequest;
 import com.bnpp.export.dto.SubscriberResponse;
@@ -51,16 +52,22 @@ public class SubscriberServiceImpl implements SubscriberService {
     }
 
     @Override
-    public List<SubscriberResponse> list(String query, Boolean active, String endpointStatus) {
-        return responses(subscribers.search(like(query), active, endpointStatus, Pageable.unpaged()).getContent());
+    public SubscriberPageResponse page(String query, Boolean active, String endpointStatus, Long familyId, int offset, int limit) {
+        // Searched and paged in the database; list names and last deliveries are read for this page only.
+        OffsetPage page = OffsetPage.of(offset, limit);
+        Page<SubscriberProfile> found = subscribers.search(like(query), active, endpointStatus, familyId, page);
+        return new SubscriberPageResponse(found.getTotalElements(), (int) page.offset(), responses(found.getContent()));
     }
 
     @Override
-    public SubscriberPageResponse page(String query, int offset, int limit) {
-        // Searched and paged in the database; list names and last deliveries are read for this page only.
-        OffsetPage page = OffsetPage.of(offset, limit);
-        Page<SubscriberProfile> found = subscribers.search(like(query), null, null, page);
-        return new SubscriberPageResponse(found.getTotalElements(), (int) page.offset(), responses(found.getContent()));
+    public List<SubscriberChoiceResponse> choices(Boolean active, Long familyId) {
+        return subscribers.choices(active, familyId).stream()
+                .map(row -> new SubscriberChoiceResponse((Long) row[0], Math.max(1, formatCount((String) row[1])))).toList();
+    }
+
+    private static int formatCount(String formatType) {
+        return (int) java.util.Arrays.stream(String.valueOf(formatType == null ? "" : formatType).split(",")).map(String::trim)
+                .filter(part -> part.equals("XML") || part.equals("CSV")).distinct().count();
     }
 
     /** {@code %text%} in lower case with the wildcards escaped; {@code %} (everything) for no text. */

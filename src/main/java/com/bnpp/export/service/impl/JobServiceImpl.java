@@ -7,6 +7,7 @@ import com.bnpp.export.dto.JobDetailResponse;
 import com.bnpp.export.dto.JobPageResponse;
 import com.bnpp.export.entity.DeliveryRecord;
 import com.bnpp.export.entity.ExportJob;
+import com.bnpp.export.entity.ExportAuditLog;
 import com.bnpp.export.entity.ExportJobSubscriberStatus;
 import com.bnpp.export.exception.ResourceNotFoundException;
 import com.bnpp.export.repository.DeliveryRepository;
@@ -72,20 +73,31 @@ public class JobServiceImpl implements JobService {
 
     @Override
     public JobDetailResponse job(Long jobId) {
+        return job(jobId, null, 0, OffsetPage.DEFAULT_LIMIT, 0, OffsetPage.DEFAULT_LIMIT);
+    }
+
+    @Override
+    public JobDetailResponse job(Long jobId, String fileStatus, int fileOffset, int fileLimit, int auditOffset, int auditLimit) {
         ExportJob job = support.requireJob(jobId);
-        List<JobDetailResponse.SubscriberFile> subscriberFiles = files.findByExportJobIdOrderByIdAsc(jobId).stream()
+        // One page of each, read in the database: a send to thousands of subscribers has thousands of files and audit lines.
+        OffsetPage filePage = OffsetPage.of(fileOffset, fileLimit);
+        Page<ExportJobSubscriberStatus> foundFiles = files.page(jobId, StringUtils.isBlank(fileStatus) ? null : fileStatus, filePage);
+        OffsetPage auditPage = OffsetPage.of(auditOffset, auditLimit);
+        Page<ExportAuditLog> foundAudits = auditLog.findByExportJobIdOrderByTimestampAscIdAsc(jobId, auditPage);
+        List<JobDetailResponse.SubscriberFile> subscriberFiles = foundFiles.getContent().stream()
                 .map(file -> new JobDetailResponse.SubscriberFile(file.getId(), file.getSubscriberId(), file.getSubscriberName(),
                         file.getStatus(), file.getRecords(), file.getFileSizeBytes(), fileName(file.getFilePath()),
                         fileName(file.getArchivePath()), file.getErrorMessage(), file.getRetryCount(), file.getStartedAt(),
                         file.getCompletedAt()))
                 .toList();
-        List<JobDetailResponse.AuditEntry> audits = auditLog.findByExportJobIdOrderByTimestampAsc(jobId).stream()
+        List<JobDetailResponse.AuditEntry> audits = foundAudits.getContent().stream()
                 .map(entry -> new JobDetailResponse.AuditEntry(entry.getAction(), entry.getDetails(), entry.getActor(), entry.getTimestamp()))
                 .toList();
         return new JobDetailResponse(job.getId(), job.getFamilyId(), job.getListName(), job.getDataVersionId(), job.getDataVersionNumber(),
                 job.getFormatTemplateVersion(), job.getTriggeredBy(), job.getStatus(), job.getTotalSubscribers(),
                 job.getCompletedSubscribers(), job.getFailedSubscribers(), job.getTotalRecords(), job.getStartedAt(),
-                job.getCompletedAt(), job.getErrorMessage(), job.getCreatedAt(), subscriberFiles, audits);
+                job.getCompletedAt(), job.getErrorMessage(), job.getCreatedAt(), subscriberFiles, foundFiles.getTotalElements(),
+                (int) filePage.offset(), audits, foundAudits.getTotalElements(), (int) auditPage.offset());
     }
 
     @Override

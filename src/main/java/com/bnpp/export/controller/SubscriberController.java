@@ -1,5 +1,6 @@
 package com.bnpp.export.controller;
 
+import com.bnpp.export.dto.SubscriberChoiceResponse;
 import com.bnpp.export.dto.SubscriberPageResponse;
 import com.bnpp.export.dto.SubscriberRequest;
 import com.bnpp.export.dto.SubscriberResponse;
@@ -39,18 +40,21 @@ public class SubscriberController {
         return subscribers.formats();
     }
 
-    /** Every matching subscriber, by id; {@code active} and {@code endpointStatus} narrow it (the send page, Approvals). */
-    @GetMapping
-    public List<SubscriberResponse> list(@RequestParam(required = false) String q, @RequestParam(required = false) Boolean active,
-                                         @RequestParam(required = false) String endpointStatus) {
-        return subscribers.list(q, active, endpointStatus);
+    /**
+     * A page of matching subscribers, by id; {@code limit} is at most 100. {@code active} and {@code endpointStatus} narrow
+     * them (the send page, Approvals); {@code familyId} puts the subscribers of that list first.
+     */
+    @GetMapping("/page")
+    public SubscriberPageResponse page(@RequestParam(required = false) String q, @RequestParam(required = false) Boolean active,
+                                       @RequestParam(required = false) String endpointStatus, @RequestParam(required = false) Long familyId,
+                                       @RequestParam(defaultValue = "0") int offset, @RequestParam(defaultValue = "25") int limit) {
+        return subscribers.page(q, active, endpointStatus, familyId, offset, limit);
     }
 
-    /** A page of matching subscribers, by id; {@code limit} is at most 100. */
-    @GetMapping("/page")
-    public SubscriberPageResponse page(@RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int offset,
-                                       @RequestParam(defaultValue = "25") int limit) {
-        return subscribers.page(q, offset, limit);
+    /** The id and number of files of every subscriber (optionally only active, only one list's): "select all" on the send page. */
+    @GetMapping("/ids")
+    public List<SubscriberChoiceResponse> ids(@RequestParam(required = false) Boolean active, @RequestParam(required = false) Long familyId) {
+        return subscribers.choices(active, familyId);
     }
 
     @PostMapping

@@ -44,10 +44,12 @@ other call needs it. CSRF protection is off (the cookie is `SameSite=Lax` and `H
 |---|---|
 | Sign-in | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` |
 | Dashboard | `GET /api/dashboard` |
-| Lists | `/api/lists` (one row per list), `/api/format-templates/**` (versions, page, waiting, counts, tables, column values, preview, save, approve, reject, request changes, XML, CSV) |
+| Lists | `/api/lists` (paged, one row per list), `/api/format-templates/**` (versions of one list, page, waiting, counts, tables, column values, preview, save, approve, reject, request changes, XML, CSV) |
 | Data versions | `/api/data-versions/**` (take, list, XML, CSV, compare, send review, send) |
-| Sends | `/api/jobs/**` (history, detail, files, proof, retry) |
-| Subscribers | `/api/subscribers/**` (list, page, formats, add, change, approve endpoint, delete, last file) |
+| Sends | `/api/jobs/**` (history, detail with paged files and audit lines, files, proof, retry) |
+| Subscribers | `/api/subscribers/**` (page, ids, formats, add, change, approve endpoint, delete, last file) |
+
+Every endpoint that can return many rows is paged (`offset`, `limit`; default 25, at most 100) and answers a `total`: lists, list versions, waiting versions, data versions, subscribers, sends, and the files and audit lines of one send. There is no call that returns every row.
 
 ## API explorer
 

@@ -64,6 +64,6 @@ class FreshDatabaseTest {
         // The old page's own files are gone (/ is now the API explorer, see ExplorerPageTest).
         mockMvc.perform(get("/js/app.js").with(user("maker").roles("MAKER"))).andExpect(status().isNotFound());
         mockMvc.perform(get("/css/app.css").with(user("maker").roles("MAKER"))).andExpect(status().isNotFound());
-        mockMvc.perform(get("/api/subscribers").with(user("maker").roles("MAKER"))).andExpect(status().isOk()).andExpect(content().json("[]"));
+        mockMvc.perform(get("/api/subscribers/page").with(user("maker").roles("MAKER"))).andExpect(status().isOk()).andExpect(content().json("{\"total\":0,\"subscribers\":[]}"));
     }
 }

@@ -291,21 +291,16 @@ public class ExportRunServiceImpl implements ExportRunService {
 
     /** Recounts a send's files into its counters (one atomic update). */
     private void recount(Long jobId) {
-        List<ExportJobSubscriberStatus> rows = files.findByExportJobIdOrderByIdAsc(jobId);
-        jobs.updateCounters(jobId, count(rows, "COMPLETED"), count(rows, "FAILED"),
-                rows.stream().filter(row -> "COMPLETED".equals(row.getStatus())).mapToLong(ExportJobSubscriberStatus::getRecords).sum());
-    }
-
-    private static int count(List<ExportJobSubscriberStatus> rows, String status) {
-        return (int) rows.stream().filter(row -> status.equals(row.getStatus())).count();
+        // Counted in the database: a send to thousands of subscribers recounts after every file.
+        jobs.updateCounters(jobId, (int) files.countByExportJobIdAndStatus(jobId, "COMPLETED"),
+                (int) files.countByExportJobIdAndStatus(jobId, "FAILED"), files.deliveredRecords(jobId));
     }
 
     /** Once no file is still running, gives the send its final status. */
     private void settle(Long jobId) {
         recount(jobId);
         ExportJob job = support.requireJob(jobId);
-        List<ExportJobSubscriberStatus> rows = files.findByExportJobIdOrderByIdAsc(jobId);
-        if (rows.stream().anyMatch(row -> "IN_PROGRESS".equals(row.getStatus())) || rows.size() < job.getTotalSubscribers()) {
+        if (files.countByExportJobIdAndStatus(jobId, "IN_PROGRESS") > 0 || files.countByExportJobId(jobId) < job.getTotalSubscribers()) {
             return;
         }
         if (job.getFailedSubscribers() > 0) {
