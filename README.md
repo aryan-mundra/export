@@ -1,7 +1,7 @@
 # REGLISS Export — frontend
 
 The web screens of the REGLISS Export module, as an Angular app. It talks to the backend
-(`export-backend`) through its REST API under `/api` only.
+(the `export` repository) through its REST API under `/api` only.
 
 The screens look and behave as the page the backend used to serve: same markup, classes, ids, texts and stylesheet
 (`src/app.css` is the old `css/app.css`, unchanged). Two things are gone on purpose:
