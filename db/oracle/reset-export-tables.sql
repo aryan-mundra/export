@@ -6,8 +6,8 @@ BEGIN
     FOR t IN (SELECT table_name FROM user_tables
                WHERE table_name IN ('VER_EXPORT_DATA_RECORD', 'VER_EXPORT_DATA_VERSION', 'VER_EXPORT_DELIVERY',
                                     'VER_EXPORT_AUDIT', 'VER_EXPORT_JOB_SUBSCRIBER', 'VER_EXPORT_JOB',
-                                    'VER_EXPORT_TEMPLATE_FILTER', 'VER_EXPORT_TEMPLATE_FIELD', 'VER_EXPORT_TEMPLATE',
-                                    'VER_EXPORT_SUBSCRIBER', 'VER_EXPORT_USER')) LOOP
+                                    'VER_EXPORT_TEMPLATE_FILTER', 'VER_EXPORT_TEMPLATE_FIELD', 'VER_EXPORT_SUBSCRIBER',
+                                    'VER_EXPORT_TEMPLATE', 'VER_EXPORT_LIST', 'VER_EXPORT_USER')) LOOP
         EXECUTE IMMEDIATE 'DROP TABLE "' || t.table_name || '" CASCADE CONSTRAINTS PURGE';
     END LOOP;
 END;

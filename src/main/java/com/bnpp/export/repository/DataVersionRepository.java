@@ -62,6 +62,11 @@ public class DataVersionRepository {
                 (rs, i) -> version(rs), familyId).stream().findFirst();
     }
 
+    /** Locks the list's row until the transaction ends: versions of one list are stored one at a time. */
+    public void lockList(Long familyId) {
+        jdbc.queryForList("SELECT id FROM ver_export_list WHERE id = ? FOR UPDATE", Long.class, familyId);
+    }
+
     public String fingerprint(Long id) {
         return jdbc.queryForObject("SELECT fingerprint FROM " + VERSIONS + " WHERE id = ?", String.class, id);
     }

@@ -21,8 +21,8 @@ public class FormatTemplate {
     private Long id;
 
     /**
-     * All versions of one named template share a family id: the id of its first version.
-     * Subscribers choose a template by this id and always get its approved version in use.
+     * The list ({@link ExportList#getId()}) this is a version of. Subscribers choose a list by this id and always get
+     * its approved version in use.
      */
     private Long familyId;
 

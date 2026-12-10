@@ -34,6 +34,15 @@ As `export_app`, run `db/oracle/ver-export-schema.sql` (SQL Developer: open it, 
 To start again from empty tables (test databases only): run `db/oracle/reset-export-tables.sql`, then the schema
 script again.
 
+**A database created with an earlier version of the schema script** is brought up to date, keeping its data, with the
+scripts in `db/oracle/upgrade/`, in their order, as `export_app`, with the module stopped:
+
+| Script | What it does |
+|---|---|
+| `1-list-table.sql` | adds `ver_export_list` (one row per existing list, same ids), the unique and foreign-key constraints, and indexes |
+
+Each script says at its top what to check first, and stops at the first error.
+
 ## 3. Add the users who sign in
 
 At least one List Manager (`MAKER`) and one List Owner (`APPROVER`) are needed. For each person, edit and run

@@ -42,7 +42,7 @@ class FreshDatabaseTest {
     void startingCreatesNoRows() {
         List<String> tables = jdbc.queryForList("SELECT table_name FROM user_tables WHERE table_name LIKE 'VER\\_EXPORT\\_%' ESCAPE '\\' ORDER BY table_name",
                 String.class);
-        assertEquals(11, tables.size(), tables.toString());
+        assertEquals(12, tables.size(), tables.toString());
         for (String table : tables) {
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM \"" + table + "\"", Integer.class), table + " has rows after start-up");
         }

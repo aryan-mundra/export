@@ -97,8 +97,19 @@ public class DataVersionServiceImpl implements DataVersionService {
                 return new TakeVersionResponse(DataVersionResponse.from(latest), false);
             }
             Path file = staging;
-            Long id = transactions.execute(status -> store(template, layout, print, counts, file));
-            DataVersion stored = get(id);
+            Stored result = transactions.execute(status -> {
+                // One take of a list at a time: another take may have stored the same data while this one was reading.
+                versions.lockList(familyId);
+                DataVersion newest = versions.findLatest(familyId).orElse(null);
+                if (newest != null && print.equals(versions.fingerprint(newest.id()))) {
+                    return new Stored(newest.id(), false);
+                }
+                return new Stored(store(template, layout, print, counts, file), true);
+            });
+            DataVersion stored = get(result.id());
+            if (!result.created()) {
+                return new TakeVersionResponse(DataVersionResponse.from(stored), false);
+            }
             audit.template(template.getId(), "DATA_VERSION_CREATED",
                     "\"" + template.getName() + "\" data version " + stored.number() + " stored: " + counts);
             return new TakeVersionResponse(DataVersionResponse.from(stored), true);
@@ -107,6 +118,10 @@ public class DataVersionServiceImpl implements DataVersionService {
         } finally {
             deleteQuietly(staging);
         }
+    }
+
+    /** The version a take ends with, and whether it stored it. */
+    private record Stored(Long id, boolean created) {
     }
 
     /** Writes a group's records to the staging file as "group TAB key TAB hash TAB document" lines. */

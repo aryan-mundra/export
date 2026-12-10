@@ -31,6 +31,7 @@ name has at most 30 characters, so the script also runs on Oracle 19c (the oldes
 | Table | One row per | Holds |
 |---|---|---|
 | `ver_export_user` | user | sign-in name, display name, password hash, role (MAKER / APPROVER) |
+| `ver_export_list` | list | its name (unique whatever its case); its id is the `family_id` of its versions, subscribers, data versions and sends |
 | `ver_export_subscriber` | subscriber | name, format, scope, mode, business line, region, delivery endpoint and its approval, the list it receives, active |
 | `ver_export_template` | list version | name, version number, status (PENDING, APPROVED…), who submitted and reviewed it |
 | `ver_export_template_field` | column of a list version | group table and column, its name in the file, how the table joins its group |
@@ -41,6 +42,16 @@ name has at most 30 characters, so the script also runs on Oracle 19c (the oldes
 | `ver_export_job_subscriber` | subscriber file of a send | status, records, file and archive paths, error, retries |
 | `ver_export_delivery` | delivery attempt | file hash, record count, CFT tracking id, archive path, status |
 | `ver_export_audit` | change | who did what to which send, subscriber or list, and when |
+
+## What the database guarantees
+
+* One list per name, whatever its case (unique index on `LOWER(name)`).
+* Version numbers are given once per list (`UNIQUE (family_id, version_number)`, for list versions and data versions).
+* At most one version of a list is in use (unique index on `CASE WHEN active = 1 THEN family_id END`).
+* Subscribers, data versions, sends, files and deliveries point at rows that exist (foreign keys). A subscriber with
+  history is deactivated, never deleted.
+* Saving, approving and taking a version of a list lock the list's row (`SELECT ... FOR UPDATE`), so two of them never
+  run at once for one list. A take that waited finds the version the other one stored and stores nothing.
 
 ## Data versions
 

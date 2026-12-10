@@ -16,7 +16,4 @@ public interface FormatTemplateRepository extends JpaRepository<FormatTemplate, 
     List<FormatTemplate> findByFamilyIdAndActiveTrue(Long familyId);
 
     Optional<FormatTemplate> findFirstByFamilyIdOrderByVersionNumberDesc(Long familyId);
-
-    /** The newest version of the list with this name, if any. */
-    Optional<FormatTemplate> findFirstByNameIgnoreCaseOrderByVersionNumberDesc(String name);
 }

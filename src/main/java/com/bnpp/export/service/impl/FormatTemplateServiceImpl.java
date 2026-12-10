@@ -3,6 +3,7 @@ package com.bnpp.export.service.impl;
 import com.bnpp.export.dto.FormatFieldRequest;
 import com.bnpp.export.dto.FormatTemplateRequest;
 import com.bnpp.export.dto.FormatTemplateResponse;
+import com.bnpp.export.entity.ExportList;
 import com.bnpp.export.entity.FormatField;
 import com.bnpp.export.entity.FormatTemplate;
 import com.bnpp.export.entity.SubscriberProfile;
@@ -14,6 +15,7 @@ import com.bnpp.export.model.ResolvedGroup;
 import com.bnpp.export.model.SourceTable;
 import com.bnpp.export.model.TableGroup;
 import com.bnpp.export.entity.FormatFilter;
+import com.bnpp.export.repository.ExportListRepository;
 import com.bnpp.export.repository.FormatFieldRepository;
 import com.bnpp.export.repository.FormatFilterRepository;
 import com.bnpp.export.repository.FormatTemplateRepository;
@@ -24,6 +26,7 @@ import com.bnpp.export.service.FormatTemplateService;
 import com.bnpp.export.service.TableGroupService;
 import com.bnpp.export.util.XmlNames;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +50,7 @@ public class FormatTemplateServiceImpl implements FormatTemplateService {
     /** The most values one column can keep. */
     private static final int MAX_FILTER_VALUES = 500;
 
+    private final ExportListRepository listRepository;
     private final FormatTemplateRepository templateRepository;
     private final FormatFieldRepository fieldRepository;
     private final FormatFilterRepository filterRepository;
@@ -54,8 +58,9 @@ public class FormatTemplateServiceImpl implements FormatTemplateService {
     private final TableGroupService tableGroups;
     private final AuditService auditService;
 
-    public FormatTemplateServiceImpl(FormatTemplateRepository templateRepository, FormatFieldRepository fieldRepository, FormatFilterRepository filterRepository,
+    public FormatTemplateServiceImpl(ExportListRepository listRepository, FormatTemplateRepository templateRepository, FormatFieldRepository fieldRepository, FormatFilterRepository filterRepository,
                                      SubscriberRepository subscriberRepository, TableGroupService tableGroups, AuditService auditService) {
+        this.listRepository = listRepository;
         this.templateRepository = templateRepository;
         this.fieldRepository = fieldRepository;
         this.filterRepository = filterRepository;
@@ -139,20 +144,27 @@ public class FormatTemplateServiceImpl implements FormatTemplateService {
     public FormatTemplateResponse save(FormatTemplateRequest request) {
         String name = request.name().trim();
         List<FormatField> fields = checkFields(request.fields(), true);
-        FormatTemplate latest = templateRepository.findFirstByNameIgnoreCaseOrderByVersionNumberDesc(name).orElse(null);
+        // The list of that name (any case), locked so that two versions of it are never saved at once; or a new list.
+        ExportList list = listRepository.lockByName(name).orElseGet(() -> {
+            ExportList created = new ExportList();
+            created.setName(name);
+            created.setCreatedAt(LocalDateTime.now());
+            try {
+                return listRepository.saveAndFlush(created);
+            } catch (DataIntegrityViolationException ex) {
+                throw new ConflictException("A list named " + name + " was created at the same time. Save again to add this version to it.");
+            }
+        });
+        FormatTemplate latest = latest(list.getId()).orElse(null);
         FormatTemplate template = new FormatTemplate();
-        template.setName(latest == null ? name : latest.getName());
-        template.setFamilyId(latest == null ? null : latest.getFamilyId());
+        template.setName(list.getName());
+        template.setFamilyId(list.getId());
         template.setVersionNumber(latest == null ? 1 : latest.getVersionNumber() + 1);
         template.setActive(false);
         template.setStatus("PENDING");
         template.setCreatedBy(CurrentUser.username());
         template.setCreatedByName(CurrentUser.displayName());
         template = templateRepository.save(template);
-        if (template.getFamilyId() == null) {
-            template.setFamilyId(template.getId());
-            template = templateRepository.save(template);
-        }
         boolean resubmission = latest != null && "CHANGES_REQUESTED".equals(latest.getStatus());
         if (latest != null && "PENDING".equals(latest.getStatus())) {
             latest.setStatus("SUPERSEDED");
@@ -306,9 +318,11 @@ public class FormatTemplateServiceImpl implements FormatTemplateService {
     @Override
     public FormatTemplateResponse approve(Long id, String comment) {
         FormatTemplate template = forDecision(id);
+        listRepository.lock(template.getFamilyId());
+        // The version in use is set aside first (written now): only one version of a list may be in use.
         templateRepository.findByFamilyIdAndActiveTrue(template.getFamilyId()).forEach(existing -> {
             existing.setActive(false);
-            templateRepository.save(existing);
+            templateRepository.saveAndFlush(existing);
         });
         template.setStatus("APPROVED");
         template.setActive(true);
