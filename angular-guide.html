@@ -75,7 +75,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:60px}
 <ul>
 <li><strong>Same look as the old page.</strong> The app was built to be identical to the page the backend used to serve: same HTML structure, same CSS classes, same texts. <code>src/app.css</code> is the old stylesheet, unchanged.</li>
 <li><strong>Login is a cookie.</strong> After <code>POST /api/auth/login</code> the backend sets <code>JSESSIONID</code>. The browser sends it with every call. The frontend stores no token.</li>
-<li><strong>Two roles.</strong> A <em>List Manager</em> (<code>MAKER</code>) builds lists and sends files. A <em>List Owner</em> (<code>APPROVER</code>) approves lists and endpoints. The role decides which menu items and buttons appear.</li>
+<li><strong>Two roles.</strong> A <em>List Manager</em> (<code>MAKER</code>) builds lists, exports and sends files. A <em>List Owner</em> (<code>APPROVER</code>) only reviews: approve, reject, request changes, approve a pending endpoint. The owner sees only the Approvals screen (<code>core/access.ts</code> sends them back to it from any other address), and the backend (<code>SecurityConfig</code>) answers 403 to every other call, so hiding is not the only protection.</li>
 <li><strong>Technology:</strong> Angular 22.3.3, TypeScript, standalone components, zone.js, hash routing (<code>#/dashboard</code>). Tests are Playwright browser tests.</li>
 </ul>
 
@@ -238,7 +238,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:60px}
 <p>Four counters (Not delivered, In progress, Active subscribers, Successful sends) and the recent sends. Clicking a send opens it in History.</p>
 <p><strong>API:</strong> <code>GET /api/dashboard</code> (also repeated by polling). <strong>Size:</strong> 49 lines, the simplest screen: read it first to learn the pattern.</p></div>
 
-<div class="card"><h3 style="margin-top:0">Approvals.&nbsp;<span class="tag">#/approvals</span> <span class="tag">List Owner only</span></h3>
+<div class="card"><h3 style="margin-top:0">Approvals.&nbsp;<span class="tag">#/approvals</span> <span class="tag">List Owner only</span> <span class="tag">the owner's only screen</span></h3>
 <p>Lists waiting for review, and new delivery endpoints waiting for approval. The owner approves, rejects or requests changes (sending back needs a comment). A user cannot approve a version they submitted.</p>
 <p><strong>API:</strong> <code>GET /api/format-templates/waiting</code>, <code>GET /api/subscribers?endpointStatus=PENDING</code>, <code>POST /api/format-templates/{id}/approve | reject | request-changes</code>, <code>POST /api/subscribers/{id}/approve-endpoint</code>.</p></div>
 
@@ -331,7 +331,7 @@ npm run e2e</code></pre>
 <tr><td>Add a subscriber format</td><td>Only the backend (<code>SubscriberService.FORMATS</code>). The tick boxes come from <code>/api/subscribers/formats</code>.</td></tr>
 <tr><td>Change a colour, spacing, font</td><td><code>src/app.css</code> (the only stylesheet)</td></tr>
 <tr><td>Add a menu item / screen</td><td>New <code>pages/x.ts</code> + <code>x.html</code> extending <code>Screen</code>, one line in <code>app.routes.ts</code>, one link in <code>app.html</code>, and the name in <code>PAGES</code> in <code>app.ts</code></td></tr>
-<tr><td>Hide something per role</td><td><code>session.isApprover()</code> in the template, e.g. <code>[hidden]="!session.isApprover()"</code>. The backend still enforces the rule.</td></tr>
+<tr><td>Hide something per role</td><td><code>session.isApprover()</code> in the template, e.g. <code>[hidden]="session.isApprover()"</code>; a whole screen: the <code>managersOnly</code> guard in <code>app.routes.ts</code>. The backend still enforces the rule (<code>SecurityConfig</code>).</td></tr>
 <tr><td>Change how often a screen refreshes</td><td><code>pollDelay()</code> in that screen</td></tr>
 <tr><td>Where do the status pills get their text?</td><td><code>core/format.ts</code> (<code>label</code>, <code>STATUS_INFO</code>)</td></tr>
 </table>
