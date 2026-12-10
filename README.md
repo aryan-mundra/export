@@ -1,0 +1,52 @@
+# REGLISS Export — backend
+
+The Spring Boot backend of the REGLISS Export module: the REST API under `/api/**` that builds lists from the REGLISS
+source tables (table groups discovered from their keys), stores data versions, compares them, and sends XML files to
+subscribers. It serves no web page: the screens are the **export-frontend** Angular application.
+
+- Java 21, Spring Boot 3.2, Spring Security (session cookie), JPA and JDBC.
+- **Oracle only.** The module's tables are created by hand with `db/oracle/ver-export-schema.sql`; nothing creates
+  tables or rows at start-up (no demo data, no default users).
+
+## Run it
+
+1. Set up the database once: [docs/oracle-setup.md](docs/oracle-setup.md) (tables, users and their password hashes,
+   grants on the `GS_` tables).
+2. Build and start:
+
+```bash
+mvn package -DskipTests
+export REGLISS_DB_URL='jdbc:oracle:thin:@//dbhost:1521/SERVICE' REGLISS_DB_USERNAME=export_app REGLISS_DB_PASSWORD='<password>'
+export REGLISS_SOURCE_SCHEMA=TEST_DJ
+java -jar target/export-module-1.0.0-SNAPSHOT.jar
+```
+
+The API listens on port 8082. Start the frontend (`npm start` in export-frontend): its development server passes
+`/api` to `http://localhost:8082`. Settings: [config/README.md](config/README.md).
+
+## Test it
+
+```bash
+mvn test
+```
+
+Every test runs on Oracle Database Free in a container (Docker needed), each test class in a new schema of its own; see
+[docs/oracle-setup.md](docs/oracle-setup.md#5-tests) to use an existing Oracle database instead.
+
+## API
+
+Signed in with `POST /api/auth/login` (the only call open without a session), which sets the `JSESSIONID` cookie; every
+other call needs it. CSRF protection is off (the cookie is `SameSite=Lax` and `HttpOnly`). In production the frontend and
+`/api` are served from one origin; a frontend on another origin must be listed in `export.cors.allowed-origins`.
+
+| Area | Endpoints |
+|---|---|
+| Sign-in | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` |
+| Dashboard | `GET /api/dashboard` |
+| Lists | `/api/format-templates/**` (tables, column values, preview, save, approve, reject, request changes, XML) |
+| Data versions | `/api/data-versions/**` (take, list, XML, compare, send review, send) |
+| Sends | `/api/jobs/**` (history, detail, files, proof, retry) |
+| Subscribers | `/api/subscribers/**` |
+
+More: [docs/architecture.md](docs/architecture.md), [docs/ver-export-tables.md](docs/ver-export-tables.md),
+[docs/xml-format.md](docs/xml-format.md).

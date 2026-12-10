@@ -7,6 +7,7 @@ import com.bnpp.export.exception.ResourceNotFoundException;
 import com.bnpp.export.repository.ExportJobRepository;
 import com.bnpp.export.repository.ExportJobSubscriberStatusRepository;
 import com.bnpp.export.repository.SubscriberRepository;
+import com.bnpp.export.util.Texts;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
@@ -49,9 +50,9 @@ class ExportSupport {
                 : StringUtils.defaultIfBlank(message, ex.getClass().getSimpleName());
     }
 
-    /** Error messages are stored in 4000-character columns. */
+    /** Error messages are stored in VARCHAR2(4000) columns (4000 bytes). */
     static String trim(String value) {
-        return value == null || value.length() <= 3900 ? value : value.substring(0, 3900);
+        return Texts.fitBytes(value, 3900);
     }
 
     static int toInt(long value) {

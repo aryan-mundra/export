@@ -23,8 +23,8 @@ import java.util.Optional;
  * Data versions of lists: one header row per version in ver_export_data_version, and one row per record in
  * ver_export_data_record (group, key, content hash and the nested record as JSON).
  *
- * <p>Comparison queries are portable (PostgreSQL and H2): records in both versions are joined on (group, key), and
- * records in only one of them are found with NOT EXISTS (H2 has no FULL OUTER JOIN).
+ * <p>Comparison queries: records in both versions are joined on (group, key), and records in only one of them are
+ * found with NOT EXISTS. The record JSON is a CLOB: it is only read, never compared, sorted or made DISTINCT.
  */
 @Repository
 public class DataVersionRepository {
@@ -161,7 +161,7 @@ public class DataVersionRepository {
                 + " a.doc AS after_doc, b.doc AS before_doc"
                 + " FROM " + RECORDS + " a LEFT JOIN " + RECORDS + " b ON b.version_id = ? AND b.group_name = a.group_name"
                 + " AND b.record_key = a.record_key WHERE a.version_id = ? AND a.group_name = ?"
-                + " UNION ALL SELECT b.record_key, CAST(NULL AS VARCHAR(64)), b.record_hash, CAST(NULL AS TEXT), b.doc FROM " + RECORDS + " b"
+                + " UNION ALL SELECT b.record_key, CAST(NULL AS VARCHAR2(64)), b.record_hash, TO_CLOB(NULL), b.doc FROM " + RECORDS + " b"
                 + " WHERE b.version_id = ? AND b.group_name = ? AND NOT EXISTS (SELECT 1 FROM " + RECORDS + " x"
                 + " WHERE x.version_id = ? AND x.group_name = b.group_name AND x.record_key = b.record_key)";
         String from = " FROM (" + union + ") u WHERE " + switch (filter) {

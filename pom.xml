@@ -20,6 +20,8 @@
     <properties>
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- A Testcontainers version that talks to current Docker Engines -->
+        <testcontainers.version>1.21.4</testcontainers.version>
     </properties>
 
     <dependencies>
@@ -40,13 +42,8 @@
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
         <dependency>
-            <groupId>org.postgresql</groupId>
-            <artifactId>postgresql</artifactId>
-            <scope>runtime</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
+            <groupId>com.oracle.database.jdbc</groupId>
+            <artifactId>ojdbc11</artifactId>
             <scope>runtime</scope>
         </dependency>
         <dependency>
@@ -77,23 +74,33 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- The tests run on a real Oracle database in a container (gvenzl/oracle-free); Docker is needed. -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>oracle-free</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
-        <resources>
-            <resource>
-                <directory>src/main/resources</directory>
-            </resource>
-            <!-- The table script H2 runs at start-up goes inside the jar too, so the jar starts from any folder.
-                 They stay in db/ in the repository, where they are also run by hand in pgAdmin. -->
-            <resource>
+        <testResources>
+            <testResource>
+                <directory>src/test/resources</directory>
+            </testResource>
+            <!-- The tests create the module's tables with the same script the DBA runs (db/oracle). -->
+            <testResource>
                 <directory>db</directory>
                 <targetPath>db</targetPath>
                 <includes>
-                    <include>postgres/ver-export-schema.sql</include>
+                    <include>oracle/*.sql</include>
                 </includes>
-            </resource>
-        </resources>
+            </testResource>
+        </testResources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -108,8 +115,8 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <systemPropertyVariables>
-                        <!-- config/application.yml (this machine's source schema) must not reach the tests, which use H2's public schema -->
-                        <export.source.schema>public</export.source.schema>
+                        <!-- config/application.yml (this machine's settings) must not reach the tests: settings come from the classpath only -->
+                        <spring.config.location>classpath:/</spring.config.location>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

@@ -12,7 +12,6 @@ import org.springframework.stereotype.Repository;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -115,10 +114,10 @@ public class GroupRecordRepository {
                 if (value == null) {
                     continue;
                 }
-                List<GroupRow> sameValue = parentsByValue.get(String.valueOf(value));
+                List<GroupRow> sameValue = parentsByValue.get(matchKey(value));
                 if (sameValue == null) {
                     sameValue = new ArrayList<>();
-                    parentsByValue.put(String.valueOf(value), sameValue);
+                    parentsByValue.put(matchKey(value), sameValue);
                     values.add(value);
                 }
                 sameValue.add(parent);
@@ -126,6 +125,8 @@ public class GroupRecordRepository {
             // Only the rows that keep the list's filters (on this table and, through EXISTS, on the tables below it).
             List<Object> filterBinds = new ArrayList<>();
             String filter = predicate(selection, link.table(), "t0", 0, filterBinds);
+            // Related rows in a fixed order: by parent, then by their own id when the table has one.
+            String order = SqlUtils.quote(foreignKey) + (link.id() == null ? "" : ", " + SqlUtils.quote(selection.column(link.table(), link.id())));
             List<GroupRow> children = new ArrayList<>();
             for (int start = 0; start < values.size(); start += BATCH) {
                 List<Object> chunk = values.subList(start, Math.min(values.size(), start + BATCH));
@@ -133,11 +134,11 @@ public class GroupRecordRepository {
                 binds.addAll(filterBinds);
                 children.addAll(query("SELECT " + selectList(selection, link.table()) + " FROM " + qualified(selection, link.table()) + " t0"
                         + " WHERE " + SqlUtils.quote(foreignKey) + " IN (" + String.join(", ", Collections.nCopies(chunk.size(), "?")) + ")"
-                        + (filter.isEmpty() ? "" : " AND " + filter) + " ORDER BY " + SqlUtils.quote(foreignKey), binds));
+                        + (filter.isEmpty() ? "" : " AND " + filter) + " ORDER BY " + order, binds));
             }
             String childKey = link.table().toLowerCase(Locale.ROOT);
             for (GroupRow child : children) {
-                for (GroupRow parent : parentsByValue.getOrDefault(String.valueOf(child.get(foreignKey)), List.of())) {
+                for (GroupRow parent : parentsByValue.getOrDefault(matchKey(child.get(foreignKey)), List.of())) {
                     parent.children().computeIfAbsent(childKey, ignored -> new ArrayList<>()).add(child);
                 }
             }
@@ -161,7 +162,8 @@ public class GroupRecordRepository {
         List<String> parts = new ArrayList<>();
         for (FormatField field : selection.filters(table)) {
             List<String> chosen = field.getFilterValues();
-            parts.add(textOf(alias + "." + SqlUtils.quote(selection.column(table, field.getSourceColumn())))
+            String column = selection.column(table, field.getSourceColumn());
+            parts.add(textOf(alias + "." + SqlUtils.quote(column), typeOf(selection, table, column))
                     + " IN (" + String.join(", ", Collections.nCopies(chosen.size(), "?")) + ")");
             binds.addAll(chosen);
         }
@@ -179,21 +181,34 @@ public class GroupRecordRepository {
         return String.join(" AND ", parts);
     }
 
-    private static String textOf(String column) {
-        return "TRIM(CAST(" + column + " AS VARCHAR))";
+    /**
+     * A column's value as trimmed text, how filter choices are read and compared. Large text (CLOB) is compared on its
+     * first 1000 characters. Oracle reads a text of only spaces as null (an empty text is null in Oracle).
+     */
+    private static String textOf(String column, String type) {
+        String t = type == null ? "" : type.toUpperCase(Locale.ROOT);
+        if (t.contains("CLOB")) {
+            return "TRIM(DBMS_LOB.SUBSTR(" + column + ", 1000, 1))";
+        }
+        return "TRIM(CAST(" + column + " AS VARCHAR2(4000)))";
+    }
+
+    private static String typeOf(GroupSelection selection, String table, String column) {
+        return selection.resolved().table(table).column(column).map(SourceTable.Column::type).orElse(null);
     }
 
     /** The distinct values of a column as trimmed text (empty and null left out), sorted, to offer as filter choices. */
     public List<String> distinctValues(SourceTable table, String column, String contains, int limit) {
-        String text = textOf(SqlUtils.quote(column));
+        String text = textOf(SqlUtils.quote(column), table.column(column).map(SourceTable.Column::type).orElse(null));
         List<Object> binds = new ArrayList<>();
         String search = "";
         if (contains != null && !contains.isBlank()) {
             search = " AND LOWER(" + text + ") LIKE ? ESCAPE '\\'";
             binds.add("%" + SqlUtils.likeEscape(contains.trim().toLowerCase(Locale.ROOT)) + "%");
         }
-        return jdbc.query("SELECT DISTINCT " + text + " AS v FROM " + table.qualifiedName() + " WHERE " + SqlUtils.quote(column)
-                + " IS NOT NULL AND " + text + " <> ''" + search + " ORDER BY v FETCH FIRST " + limit + " ROWS ONLY",
+        // An empty or blank text is null once trimmed in Oracle, so IS NOT NULL leaves both out.
+        return jdbc.query("SELECT DISTINCT " + text + " AS v FROM " + table.qualifiedName() + " WHERE " + text
+                + " IS NOT NULL" + search + " ORDER BY v FETCH FIRST " + limit + " ROWS ONLY",
                 (rs, i) -> rs.getString(1), binds.toArray());
     }
 
@@ -218,17 +233,16 @@ public class GroupRecordRepository {
         return jdbc.query(sql, (ResultSet rs, int index) -> toRow(rs), binds.toArray());
     }
 
+    /** A parent value and a foreign key value match when their text matches, CHAR padding left out. */
+    private static String matchKey(Object value) {
+        return value instanceof String text ? text.stripTrailing() : String.valueOf(value);
+    }
+
     private static GroupRow toRow(ResultSet rs) throws SQLException {
         ResultSetMetaData meta = rs.getMetaData();
         Map<String, Object> values = new LinkedHashMap<>();
         for (int column = 1; column <= meta.getColumnCount(); column++) {
-            Object value = rs.getObject(column);
-            if (value instanceof Timestamp timestamp) {
-                value = timestamp.toLocalDateTime();
-            } else if (value instanceof java.sql.Date date) {
-                value = date.toLocalDate();
-            }
-            values.put(meta.getColumnLabel(column).toLowerCase(Locale.ROOT), value);
+            values.put(meta.getColumnLabel(column).toLowerCase(Locale.ROOT), SourceValues.read(rs, column, meta));
         }
         return new GroupRow(values, new LinkedHashMap<>());
     }

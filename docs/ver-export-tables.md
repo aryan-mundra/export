@@ -17,10 +17,14 @@
 
 ## Who creates the tables
 
-`db/postgres/ver-export-schema.sql`, kept by hand and reviewed like code; Hibernate never creates or alters a table.
-Run it once per database (pgAdmin's Query Tool or `psql -f`); every statement is `CREATE … IF NOT EXISTS`, so running it
-again is safe. `reset-export-tables.sql` drops the module's tables (test databases only). On H2 the module runs the
-script itself at start-up.
+`db/oracle/ver-export-schema.sql`, kept by hand and reviewed like code; Hibernate never creates or alters a table, and
+the module creates no table and no row at start-up. Run it once per database, as the tables' owner (SQL Developer's Run
+Script, or `sqlplus @ver-export-schema.sql`). `reset-export-tables.sql` drops the module's tables (test databases only),
+so the script can be run again. Users are added with `create-user.sql`. See `docs/oracle-setup.md`.
+
+Oracle types: ids are `NUMBER(19)` identity columns, flags `NUMBER(1)` (0 or 1), texts `VARCHAR2(n CHAR)` (error
+messages and audit details `VARCHAR2(4000)`, cut to fit in bytes), JSON documents `CLOB`, times `TIMESTAMP(6)`. Every
+name has at most 30 characters, so the script also runs on Oracle 12.2 to 19c.
 
 ## The tables
 
@@ -37,7 +41,6 @@ script itself at start-up.
 | `ver_export_job_subscriber` | subscriber file of a send | status, records, file and archive paths, error, retries |
 | `ver_export_delivery` | delivery attempt | file hash, record count, CFT tracking id, archive path, status |
 | `ver_export_audit` | change | who did what to which send, subscriber or list, and when |
-| `ver_export_dump_import` | imported dump | file name, hash and errors (written by the importer) |
 
 ## Data versions
 

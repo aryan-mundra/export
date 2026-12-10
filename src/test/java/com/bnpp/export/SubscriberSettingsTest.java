@@ -6,6 +6,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -19,31 +21,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** The demo subscribers, and the settings of a subscriber: format, scope, mode, business line and region. */
-@SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:subscriber_settings;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH",
-        "spring.sql.init.schema-locations=classpath:db/postgres/ver-export-schema.sql,classpath:group-tables.sql",
-        "export.demo-data=true"
-})
+/** The settings of a subscriber: format, scope, mode, business line and region. */
+@SpringBootTest
 @AutoConfigureMockMvc
 class SubscriberSettingsTest {
 
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        OracleTestDatabase.schema(registry, "t_subscriber_settings", "group-tables.sql");
+    }
+
     @Autowired
     private MockMvc mockMvc;
-
-    @Test
-    void sixDemoSubscribersWithTheirSettingsAreThereAtStart() throws Exception {
-        String all = asMaker(get("/api/subscribers"));
-        assertEquals(List.of("SUN", "SHINE", "Vigilance", "Actimize", "NetReveal", "Compliance Team"), JsonPath.read(all, "$[0:6].name"));
-        assertEquals(List.of("ALL", "SANCTIONS", "WORLDCHECK", "PFA", "SANCTIONS", "ALL"), JsonPath.read(all, "$[0:6].scope"));
-        assertEquals(List.of("FULL", "DELTA", "FULL", "FULL", "FULL", "FULL"), JsonPath.read(all, "$[0:6].exportMode"));
-        assertEquals("CIB", JsonPath.read(all, "$[0].businessLine"));
-        assertEquals("EMEA", JsonPath.read(all, "$[0].region"));
-        assertEquals("XML", JsonPath.read(all, "$[0].formatType"));
-        assertEquals("http://cft.local/inbox/compliance-team", JsonPath.read(all, "$[5].cftEndpoint"));
-        assertEquals(List.of("XML"), JsonPath.read(asMaker(get("/api/subscribers/formats")), "$"));
-        assertEquals(List.of("SHINE"), JsonPath.read(asMaker(get("/api/subscribers?q=apac")), "$[*].name"), "search covers the region");
-    }
 
     @Test
     void settingsAreSavedValidatedAndKeptOnUpdate() throws Exception {
@@ -76,6 +65,12 @@ class SubscriberSettingsTest {
         assertEquals("ALL", JsonPath.read(updated, "$.scope"));
         assertEquals("DELTA", JsonPath.read(updated, "$.exportMode"), "a mode that is not sent stays as it was");
         assertEquals("EMEA", JsonPath.read(updated, "$.region"));
+
+        assertEquals(List.of("XML"), JsonPath.read(asMaker(get("/api/subscribers/formats")), "$"));
+        assertEquals(List.of("Fresh"), JsonPath.read(asMaker(get("/api/subscribers?q=emea")), "$[*].name"), "search covers the region");
+        String blank = asMaker(put("/api/subscribers/" + subscriber).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Fresh\",\"businessLine\":\"  \",\"region\":\"\",\"templateId\":" + family + "}"));
+        assertEquals((Object) null, JsonPath.read(blank, "$.businessLine"), "a blank setting is stored as no value (Oracle stores '' as null)");
     }
 
     private String asMaker(MockHttpServletRequestBuilder request) throws Exception {

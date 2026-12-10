@@ -14,17 +14,17 @@ com.bnpp.export
 ├── entity          JPA entities: the module's ver_export_* tables
 ├── model           internal domain types (TableGroup, GroupSelection, GroupRow, DataVersion, VersionLayout...)
 ├── dto             request and response objects of the API (records)
-├── config          Spring configuration: security, the source-schema settings, database switch, dump import, start-up jobs
+├── config          Spring configuration: security (session cookie, CORS) and the start-up recovery of interrupted sends
 ├── security        the signed-in user (CurrentUser, ExportPrincipal)
 ├── delivery        CFT adapters (CftDeliveryAdapter: mock or real)
 ├── exception       the module's exceptions and the one handler that turns them into responses
-└── util            stateless helpers (SqlUtils, XmlNames, Hashing, OffsetPage)
+└── util            stateless helpers (SqlUtils, XmlNames, Hashing, OffsetPage, Texts)
 ```
 
 ## How it works
 
 1. **Table groups** (discovered, no configuration file): `SourceConstraintRepository` reads the primary and foreign keys
-   of the source schema from `information_schema` (only the tables whose name starts with `export.source.table-prefix`,
+   of the source schema from Oracle's catalog (`ALL_CONSTRAINTS`, `ALL_CONS_COLUMNS`; only the tables whose name starts with `export.source.table-prefix`,
    `gs_` by default, in any case; the other tables of the schema are ignored); `TableGroupBuilder` turns them into groups. A table with a one-column
    primary key and no foreign key is the **root** of a group (its primary key is the group's common key); every table whose
    foreign key points at a table of the group is related to it, level by level. `TableGroupService` checks every table and
@@ -54,29 +54,35 @@ com.bnpp.export
 - Entities never leave the service layer: the API returns DTOs.
 - Errors are exceptions (`BadRequestException`, `ConflictException`…), turned into responses by
   `GlobalExceptionHandler`; services never build HTTP responses.
-- Names read from the database are always quoted (`SqlUtils.quote`); values are always bound parameters.
+- Names read from the database are always quoted (`SqlUtils.quote`); values are always bound parameters. A name Oracle
+  stores in upper case (created without quotes, e.g. `GS_PERSON`) is shown, stored and written to XML in lower case
+  (`gs_person`), as before the move to Oracle; `SqlUtils.quote` turns it back into the catalog's spelling.
+- Values are read the same whatever the Oracle type (`SourceValues`): a whole NUMBER is `1`, not `1.0`; a decimal has
+  no trailing zeros; a DATE without a time is a date; a CLOB is text. CHAR padding is ignored when related rows are
+  matched to their parent.
 - Large data is streamed or paged, never loaded whole: records 500 at a time, files written as they are read.
 
 ## Configuration
 
-Every per-machine setting is in the `config/` folder (see `config/README.md`): `database.properties`, and an optional `application.yml` overriding any default of
-`src/main/resources/application.yml`. The module's tables are created by `db/postgres/ver-export-schema.sql`.
+The only database is Oracle. Every per-machine setting is in `config/application.yml` or in environment variables (see
+`config/README.md`); the defaults are in `src/main/resources/application.yml`. The module's tables are created by hand
+with `db/oracle/ver-export-schema.sql`, and its users with `db/oracle/create-user.sql`: nothing creates tables or rows at
+start-up (see `docs/oracle-setup.md`).
 
 ## Adding something
 
 - **A new group:** create its tables with their primary and foreign keys in the source schema. No code change and no
   file to edit; the List page shows it within a minute (`export.source.cache-seconds`).
-- **Demo subscribers:** with `export.demo-data: true` and no subscriber in the database, six demo subscribers (SUN, SHINE,
-  Vigilance, Actimize, NetReveal, Compliance Team) are added at start-up (`MockSubscriberSeeder`). Turn it off with
-  `export.demo-data: false`.
 - **A new endpoint:** add a method to the service interface, implement it in the Impl class, add a DTO for its
   response, and a one-line controller method.
 - **A new error case:** throw the matching exception from the service.
 
 ## Building and running as a jar
 
-The web page (`src/main/resources/static`: `index.html`, `js/app.js`, `css/app.css`, the logo) is packed into the jar and
-served by the module itself, so the jar is all there is to deploy.
+The backend serves only the REST API under `/api/**`. The screens are the separate **export-frontend** Angular
+application: in production one web server serves the frontend and passes `/api` to this backend, so both share one
+origin and the session cookie needs nothing more. When the frontend is served from another origin, list it in
+`export.cors.allowed-origins`.
 
 ```powershell
 mvn package -DskipTests
@@ -91,9 +97,7 @@ The jar starts from any folder. These are read or written **next to it** (the fo
 
 | Path | What |
 |---|---|
-| `config/` | `database.properties`, optional `application.yml` |
-| `db/dumps/` | Dumps to import into PostgreSQL at start-up |
-| `data/` | Built and archived files (`data/exports`) and the chosen database (`data/database.properties`) |
+| `config/` | optional `application.yml` (this machine's settings) |
+| `data/` | Built and archived files (`data/exports`) |
 
-The table script is inside the jar. Use `--server.port=9090` to change the port. The page loads two Google Fonts from
-the internet; without internet access the browser uses its standard fonts and everything else works.
+Use `--server.port=9090` to change the port.

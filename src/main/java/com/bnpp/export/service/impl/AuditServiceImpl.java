@@ -4,6 +4,7 @@ import com.bnpp.export.entity.ExportAuditLog;
 import com.bnpp.export.repository.ExportAuditLogRepository;
 import com.bnpp.export.security.CurrentUser;
 import com.bnpp.export.service.AuditService;
+import com.bnpp.export.util.Texts;
 import org.springframework.stereotype.Service;
 
 /** Implementation of {@link AuditService}. */
@@ -38,7 +39,7 @@ public class AuditServiceImpl implements AuditService {
         entry.setExportJobId(jobId);
         entry.setSubscriberId(subscriberId);
         entry.setAction(action);
-        entry.setDetails(details == null || details.length() <= 3900 ? details : details.substring(0, 3900));
+        entry.setDetails(Texts.fitBytes(details, 3900));
         entry.setActor(CurrentUser.actor());
         repository.save(entry);
     }

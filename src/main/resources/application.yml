@@ -1,9 +1,9 @@
-# Defaults of the Export module, packed in the jar. Settings you change per machine go in the config/ folder:
-#   config/database.properties   the PostgreSQL connection (used by the sidebar's Database switch)
-#   config/application.yml       optional: any setting below, to override it without rebuilding (Spring Boot reads it)
+# Defaults of the Export backend, packed in the jar. Settings you change per machine go in config/application.yml
+# (Spring Boot reads it from the folder the module starts in) or in environment variables.
 #
-# Without a choice the module runs on an in-memory H2 database (PostgreSQL mode, the same SQL as on PostgreSQL).
-# To run on PostgreSQL: the Database switch, or the postgres profile (see docs/postgres-testing.md).
+# The backend serves only the REST API under /api/**. The screens are the export-frontend Angular app.
+# The only database is Oracle. The module's ver_export_ tables are created by hand with db/oracle/ver-export-schema.sql:
+# nothing creates tables or rows at start-up (see docs/oracle-setup.md).
 server:
   port: 8082
   servlet:
@@ -11,21 +11,26 @@ server:
       cookie:
         http-only: true
         same-site: lax
-        secure: false
+        secure: ${REGLISS_COOKIE_SECURE:false}
 
 spring:
   application:
     name: export-module
   datasource:
-    url: jdbc:h2:mem:regliss;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
-    username: sa
-    password: ""
-  # Hibernate never creates tables: db/postgres/ver-export-schema.sql is the schema, on H2 as on PostgreSQL.
+    # Example: jdbc:oracle:thin:@//dbhost:1521/FREEPDB1
+    url: ${REGLISS_DB_URL:jdbc:oracle:thin:@//localhost:1521/FREEPDB1}
+    username: ${REGLISS_DB_USERNAME:export_app}
+    password: ${REGLISS_DB_PASSWORD:}
+    driver-class-name: oracle.jdbc.OracleDriver
+    hikari:
+      # The same text and order on every machine, whatever the server's or the JVM's language: keys are compared and
+      # sorted byte by byte (paging by key relies on it), numbers use a dot, dates read as text are 2026-12-10.
+      connection-init-sql: >-
+        ALTER SESSION SET NLS_SORT = BINARY NLS_COMP = BINARY NLS_NUMERIC_CHARACTERS = '.,'
+        NLS_DATE_FORMAT = 'YYYY-MM-DD' NLS_TIMESTAMP_FORMAT = 'YYYY-MM-DD HH24:MI:SS'
   sql:
     init:
-      mode: always
-      # Packed into the jar from db/ (see pom.xml), so this works whatever folder the module is started from.
-      schema-locations: classpath:db/postgres/ver-export-schema.sql
+      mode: never
   jpa:
     hibernate:
       ddl-auto: none
@@ -33,15 +38,10 @@ spring:
   jackson:
     serialization:
       write-dates-as-timestamps: false
-  web:
-    resources:
-      cache:
-        period: 0
 
 export:
   # The source tables: the table groups are discovered from the primary and foreign keys of this schema
-  # (information_schema), so nothing is configured per table. Empty = the connection's current schema
-  # (PostgreSQL: the first schema of the search_path). Example: dj_demo.
+  # (ALL_CONSTRAINTS), so nothing is configured per table. Empty = the connected user's own schema.
   source:
     schema: ${REGLISS_SOURCE_SCHEMA:}
     # Only the tables whose name starts with this (any case) are offered on the List page and exported; the other tables
@@ -49,13 +49,15 @@ export:
     table-prefix: ${REGLISS_SOURCE_TABLE_PREFIX:gs_}
     # How long the discovered groups are kept before the keys are read again.
     cache-seconds: 60
+  # The origins (scheme://host:port) of the frontend when it is served from another origin than the API.
+  # Not needed when one web server serves the frontend and proxies /api to the backend (one origin).
+  cors:
+    allowed-origins: ${REGLISS_CORS_ORIGINS:http://localhost:4200}
   delivery:
     # true: CFT sends are simulated. false: files are POSTed to each subscriber's endpoint.
     mock: true
     # How long one delivery may take before it fails (and is retried once).
     timeout-minutes: 60
-  # Show the demo sign-in accounts on the sign-in page.
-  demo-data: true
   # At start-up, mark sends that were running when the application stopped as FAILED (retryable).
   # Turn off if several application instances share one database.
   recover-interrupted: true

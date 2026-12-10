@@ -1,5 +1,9 @@
 # Code review: Export module
 
+> Written before the module was split into export-backend and export-frontend and moved to Oracle: its mentions of
+> H2, PostgreSQL, the dump import, the demo users and `app.js` describe the code of that time. Finding 3 (demo sign-ins)
+> is closed: nothing creates users any more.
+
 Review of the whole Spring Boot code base (about 11,600 lines of Java, plus the web page), done as a senior engineer
 would review production code: read first, change only what pays off, never change an API, a table or a behaviour
 without saying so.

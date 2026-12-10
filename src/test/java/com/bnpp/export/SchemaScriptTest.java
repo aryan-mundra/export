@@ -36,8 +36,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The write schema: every table the module writes starts with ver_export_, and
- * db/postgres/ver-export-schema.sql creates each of them with every column the code uses. The DDL
- * Hibernate itself would generate for PostgreSQL is written to target/ver-export-schema.generated.sql,
+ * db/oracle/ver-export-schema.sql creates each of them with every column the code uses, with names Oracle 12.2 to 19c
+ * accept (at most 30 characters). The DDL Hibernate itself would generate for Oracle is written to
+ * target/ver-export-schema.generated.sql,
  * to compare with when an entity changes.
  */
 class SchemaScriptTest {
@@ -57,13 +58,13 @@ class SchemaScriptTest {
         }
 
         String ddl = generatedDdl();
-        String script = Files.readString(Path.of("db", "postgres", "ver-export-schema.sql")).toLowerCase(Locale.ROOT);
+        String script = Files.readString(Path.of("db", "oracle", "ver-export-schema.sql")).toLowerCase(Locale.ROOT);
         Matcher tables = CREATE_TABLE.matcher(ddl.toLowerCase(Locale.ROOT));
         int found = 0;
         while (tables.find()) {
             found++;
             String table = tables.group(1);
-            int start = script.indexOf("create table if not exists " + table + " (");
+            int start = script.indexOf("create table " + table + " (");
             assertTrue(start >= 0, "ver-export-schema.sql does not create " + table);
             String body = script.substring(start, script.indexOf(");", start));
             for (String part : topLevel(tables.group(2))) {
@@ -76,12 +77,23 @@ class SchemaScriptTest {
             }
         }
         assertEquals(WRITTEN.size(), found, "tables in the generated DDL");
+
+        Matcher names = Pattern.compile("(?:create table|create index|constraint)\\s+(\\w+)").matcher(script);
+        int named = 0;
+        while (names.find()) {
+            named++;
+            assertTrue(names.group(1).length() <= 30, names.group(1) + " is longer than 30 characters (Oracle before 12.2 refuses it)");
+        }
+        assertTrue(named > 20, "names checked: " + named);
+        assertTrue(!script.contains("if not exists"), "IF NOT EXISTS needs Oracle 23ai");
     }
 
-    /** The PostgreSQL DDL Hibernate derives from the entities, also written to target/ for reference. */
+    /** The Oracle DDL Hibernate derives from the entities, also written to target/ for reference. */
     static String generatedDdl() throws Exception {
         StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
-                .applySetting("hibernate.dialect", "org.hibernate.dialect.PostgreSQLDialect")
+                .applySetting("hibernate.dialect", "org.hibernate.dialect.OracleDialect")
+                .applySetting("jakarta.persistence.database-major-version", "19")
+                .applySetting("jakarta.persistence.database-minor-version", "0")
                 .applySetting("hibernate.temp.use_jdbc_metadata_defaults", "false")
                 .applySetting("hibernate.boot.allow_jdbc_metadata_access", "false")
                 .applySetting("hibernate.physical_naming_strategy", CamelCaseToUnderscoresNamingStrategy.class.getName())

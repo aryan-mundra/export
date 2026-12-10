@@ -1,7 +1,13 @@
 # Settings of this machine, read by Spring Boot from the config/ folder next to where the module starts.
 # They override src/main/resources/application.yml without a rebuild (see config/README.md).
+# Never commit a password here: give it in the environment variable REGLISS_DB_PASSWORD.
+
+spring:
+  datasource:
+    url: jdbc:oracle:thin:@//localhost:1521/FREEPDB1
+    username: export_app
 
 export:
   source:
-    # The schema of the dump whose tables lists are built from (the module's own ver_export_ tables stay in public).
-    schema: dj_demo
+    # The schema (Oracle user) that owns the GS_ source tables. Empty: the connected user's own schema.
+    schema:

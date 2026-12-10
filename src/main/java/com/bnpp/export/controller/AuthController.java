@@ -1,6 +1,5 @@
 package com.bnpp.export.controller;
 
-import com.bnpp.export.dto.AuthConfigResponse;
 import com.bnpp.export.dto.LoginRequest;
 import com.bnpp.export.dto.UserResponse;
 import com.bnpp.export.service.AuthService;
@@ -23,11 +22,6 @@ public class AuthController {
 
     public AuthController(AuthService authService) {
         this.authService = authService;
-    }
-
-    @GetMapping("/config")
-    public AuthConfigResponse config() {
-        return authService.config();
     }
 
     @PostMapping("/login")
