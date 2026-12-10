@@ -240,6 +240,49 @@ public class DataVersionServiceImpl implements DataVersionService {
         }
     }
 
+    // ------------------------------------------------------------------ CSV
+
+    @Override
+    public FileDownload csv(Long id) {
+        DataVersion version = get(id);
+        try {
+            Path file = Files.createTempFile("regliss-data-version", ".zip");
+            try {
+                writeCsv(id, file);
+            } catch (RuntimeException ex) {
+                Files.deleteIfExists(file);
+                throw ex;
+            }
+            return FileDownload.temporary(XmlNames.element(version.listName()) + "_data_v" + version.number() + "_csv.zip", file);
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Unable to write the CSV file", ex);
+        }
+    }
+
+    @Override
+    public long writeCsv(Long id, Path target) {
+        VersionLayout layout = layout(id);
+        try (GroupCsv csv = new GroupCsv(Files.createTempDirectory("regliss-csv"), layout)) {
+            long total = 0;
+            for (VersionLayout.Group group : layout.groups()) {
+                String last = null;
+                List<String[]> page;
+                do {
+                    page = versions.page(id, group.name(), last, PAGE);
+                    for (String[] record : page) {
+                        csv.add(group, record[0], RecordDocuments.read(record[1]));
+                        total++;
+                        last = record[0];
+                    }
+                } while (page.size() == PAGE);
+            }
+            csv.zipTo(target);
+            return total;
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Unable to write the CSV file: " + ex.getMessage(), ex);
+        }
+    }
+
     private static void deleteQuietly(Path file) {
         if (file != null) {
             try {

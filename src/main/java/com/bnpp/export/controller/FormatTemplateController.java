@@ -95,6 +95,12 @@ public class FormatTemplateController {
         return FileResponses.temporary(groupExport.xml(id));
     }
 
+    /** A list version's current data as a ZIP of CSV files. */
+    @GetMapping("/{id}/csv")
+    public ResponseEntity<StreamingResponseBody> csv(@PathVariable Long id) {
+        return FileResponses.temporary(groupExport.csv(id));
+    }
+
     @PostMapping("/{id}/approve")
     public FormatTemplateResponse approve(@PathVariable Long id, @RequestBody(required = false) ReviewDecisionRequest decision) {
         return templates.approve(id, comment(decision));

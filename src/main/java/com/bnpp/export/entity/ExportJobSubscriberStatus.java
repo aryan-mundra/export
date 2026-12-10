@@ -31,6 +31,10 @@ public class ExportJobSubscriberStatus {
     @Column(nullable = false)
     private String status;
 
+    /** XML, or CSV (a ZIP of CSV files). */
+    @Column(nullable = false, length = 20)
+    private String formatType = "XML";
+
     private int records;
 
     private long fileSizeBytes;

@@ -258,7 +258,7 @@ except the List page, which is 73 px taller because of the search box**.
 ### Before you deploy
 
 1. **Oracle 19c or later.**
-2. **Stop the application, then run `1-list-table.sql` and `2-record-ranges.sql` in order** (see `docs/oracle-setup.md`).
+2. **Stop the application, then run `1-list-table.sql`, `2-record-ranges.sql` and `3-job-file-format.sql` in order** (see `docs/oracle-setup.md`).
    `ver_export_data_record_v1` is kept as a backup; drop it when you are satisfied.
 3. Lists created from now on take their `familyId` from `ver_export_list` (the number may differ from the old
    "first version's id" for new lists; existing lists keep theirs).

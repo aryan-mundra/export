@@ -215,6 +215,34 @@ class GroupExportFlowTest {
             assertEquals(List.of(), left.filter(path -> path.toString().endsWith(".part")).toList(), "the send's shared file is removed");
         }
 
+        // ---- CSV: a ZIP with one file per group and one per related table, linked back by the group's key.
+        Map<String, String> csv = unzip(downloadBytes(get("/api/data-versions/" + second + "/csv")));
+        assertEquals(List.of("entity.csv", "entity_entity_code.csv", "person.csv", "person_address_country.csv", "person_person_address.csv", "person_person_name.csv"),
+                csv.keySet().stream().sorted().toList());
+        assertTrue(csv.get("person.csv").startsWith("person_id,birth_year\r\n1,1971\r\n2,\r\n3,1990\r\n"), csv.get("person.csv"));
+        assertTrue(csv.get("person_person_address.csv").contains("1,10,London\r\n") && csv.get("person_person_address.csv").contains("1,11,Lyon\r\n"),
+                csv.get("person_person_address.csv"));
+        assertTrue(csv.get("entity_entity_code.csv").contains("E1,") && csv.get("entity_entity_code.csv").contains("ISIN2"));
+        assertEquals(csv, unzip(downloadBytes(get("/api/format-templates/" + listVersion + "/csv"))), "the list's live data holds the same");
+
+        // A subscriber receiving both formats gets one XML file and one ZIP, each delivered and archived.
+        Number bothFormats = JsonPath.read(asMaker(post("/api/subscribers").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"SUN-CSV\",\"formatType\":\"XML,CSV\",\"templateId\":" + family + "}")), "$.id");
+        assertEquals(List.of("XML", "CSV"), JsonPath.read(asMaker(get("/api/subscribers/formats")), "$"));
+        String csvReview = asMaker(post("/api/data-versions/" + second + "/send/review").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"subscriberIds\":[" + bothFormats + "]}"));
+        Number csvJobId = JsonPath.read(asMaker(post("/api/data-versions/" + second + "/send").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"subscriberIds\":[" + bothFormats + "],\"reviewToken\":\"" + JsonPath.read(csvReview, "$.reviewToken") + "\"}")), "$.id");
+        String csvJob = awaitFinished(csvJobId);
+        assertEquals("COMPLETED", JsonPath.read(csvJob, "$.status"), csvJob);
+        assertEquals(2, ((Number) JsonPath.read(csvJob, "$.totalSubscribers")).intValue(), "one file per format");
+        List<String> archives = JsonPath.read(csvJob, "$.subscribers[*].archiveFileName");
+        assertTrue(archives.get(0).endsWith(".xml") && archives.get(1).endsWith(".zip"), archives.toString());
+        Number zipId = JsonPath.read(csvJob, "$.subscribers[1].id");
+        assertEquals(csv, unzip(mockMvc.perform(get("/api/jobs/" + csvJobId + "/files/" + zipId).with(user("maker").roles("MAKER")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray()), "the delivered ZIP is the version's CSV");
+        assertEquals("MATCH", JsonPath.read(asMaker(post("/api/jobs/" + csvJobId + "/files/" + zipId + "/proof")), "$.result"));
+
         // ---- A record that goes, then comes back: older versions keep what they held.
         jdbc.execute("DELETE FROM tg_person WHERE person_id = 3");
         String v3 = asMaker(post("/api/data-versions?familyId=" + family));
@@ -259,6 +287,21 @@ class GroupExportFlowTest {
     private String download(MockHttpServletRequestBuilder request) throws Exception {
         MvcResult started = mockMvc.perform(request.with(user("maker").roles("MAKER"))).andExpect(status().isOk()).andReturn();
         return body(mockMvc.perform(MockMvcRequestBuilders.asyncDispatch(started)).andExpect(status().isOk()).andReturn());
+    }
+
+    private byte[] downloadBytes(MockHttpServletRequestBuilder request) throws Exception {
+        MvcResult started = mockMvc.perform(request.with(user("maker").roles("MAKER"))).andExpect(status().isOk()).andReturn();
+        return mockMvc.perform(MockMvcRequestBuilders.asyncDispatch(started)).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+    }
+
+    private static Map<String, String> unzip(byte[] zip) throws Exception {
+        Map<String, String> files = new java.util.TreeMap<>();
+        try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip), StandardCharsets.UTF_8)) {
+            for (java.util.zip.ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                files.put(entry.getName(), new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+        return files;
     }
 
     private static String body(MvcResult result) throws Exception {

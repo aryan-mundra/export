@@ -169,6 +169,7 @@ CREATE TABLE ver_export_job_subscriber (
     subscriber_id   NUMBER(19) REFERENCES ver_export_subscriber (id),  -- a subscriber with history is never deleted
     subscriber_name VARCHAR2(255 CHAR),
     status          VARCHAR2(255 CHAR) NOT NULL,        -- PENDING, IN_PROGRESS, COMPLETED, FAILED
+    format_type     VARCHAR2(20 CHAR) DEFAULT 'XML' NOT NULL,  -- XML, or CSV (a ZIP of CSV files)
     records         NUMBER(10) NOT NULL,
     file_size_bytes NUMBER(19) NOT NULL,
     file_path       VARCHAR2(1000 CHAR),

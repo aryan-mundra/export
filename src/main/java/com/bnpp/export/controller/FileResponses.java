@@ -56,6 +56,9 @@ final class FileResponses {
         if (name.endsWith(".csv")) {
             return MediaType.parseMediaType("text/csv");
         }
+        if (name.endsWith(".zip")) {
+            return MediaType.parseMediaType("application/zip");
+        }
         if (name.endsWith(".txt")) {
             return MediaType.parseMediaType("text/plain;charset=UTF-8");
         }

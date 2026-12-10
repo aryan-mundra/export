@@ -56,6 +56,11 @@ public class DataVersionController {
         return FileResponses.temporary(dataVersions.xml(id));
     }
 
+    @GetMapping("/{id}/csv")
+    public ResponseEntity<StreamingResponseBody> csv(@PathVariable Long id) {
+        return FileResponses.temporary(dataVersions.csv(id));
+    }
+
     @GetMapping("/{after}/compare/{before}/summary")
     public SynthesisSummaryResponse summary(@PathVariable Long after, @PathVariable Long before) {
         return synthesis.summary(after, before);

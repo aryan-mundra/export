@@ -201,6 +201,42 @@ public class GroupExportServiceImpl implements GroupExportService {
         }
     }
 
+    @Override
+    public FileDownload csv(Long templateId) {
+        FormatTemplate template = templateRepository.findById(templateId)
+                .orElseThrow(() -> new ResourceNotFoundException("List version not found"));
+        List<FormatField> fields = templates.fields(templateId);
+        if (fields.isEmpty()) {
+            throw new BadRequestException("This list version has no columns");
+        }
+        try {
+            Path file = Files.createTempFile("regliss-list", ".zip");
+            try {
+                List<GroupSelection> selections = tableGroups.selections(fields);
+                VersionLayout layout = GroupXml.layout(selections);
+                try (GroupCsv csv = new GroupCsv(Files.createTempDirectory("regliss-csv"), layout)) {
+                    for (int i = 0; i < selections.size(); i++) {
+                        GroupSelection selection = selections.get(i);
+                        VersionLayout.Group group = layout.groups().get(i);
+                        String key = selection.resolved().keyColumn();
+                        records.stream(selection, record -> csv.add(group, text(record.get(key)),
+                                RecordDocuments.build(selection, selection.group().root().table(), record)));
+                    }
+                    csv.zipTo(file);
+                }
+            } catch (IOException | RuntimeException ex) {
+                Files.deleteIfExists(file);
+                throw ex;
+            }
+            audit.template(template.getId(), "LIST_CSV_DOWNLOADED",
+                    "\"" + template.getName() + "\" v" + template.getVersionNumber() + " downloaded as CSV");
+            return FileDownload.temporary(XmlNames.element(template.getName()) + "_v" + template.getVersionNumber() + "_"
+                    + LocalDateTime.now().format(STAMP) + "_csv.zip", file);
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Unable to write the CSV file", ex);
+        }
+    }
+
     private static String text(Object value) {
         return value == null ? "" : String.valueOf(value).trim();
     }

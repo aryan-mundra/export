@@ -165,6 +165,16 @@ window.FLOWS = (function () {
           db: [{ t: T.tpl, a: "R", w: "the version" }, { t: T.field, a: "R", w: "its columns" }, { t: T.filter, a: "R", w: "its filters" },
                { t: SRC, a: "R", w: "the current data" }, { t: T.audit, a: "W", w: "records the download" }],
           next: ["The browser saves a file named like <list>_v<N>_<date>.xml. Nothing changes on the screen."] },
+        { m: "GET", p: /^\/api\/format-templates\/\d+\/csv$/, title: "Download a list as CSV", who: ANY,
+          what: "The list's current data as a ZIP of CSV files: one file per group and one per related table.",
+          steps: [
+              "Finds the version and its columns.",
+              "Reads the data from the source tables now, group by group, and writes one temporary CSV file per group and per related table (each related row carries the group's key, and its own id when it has one, so it can be joined back).",
+              "Writes a line in the audit log (“downloaded as CSV”).",
+              "Packs the files into a ZIP, sends it to the browser, then deletes the temporary files."],
+          db: [{ t: T.tpl, a: "R", w: "the version" }, { t: T.field, a: "R", w: "its columns" }, { t: T.filter, a: "R", w: "its filters" },
+               { t: SRC, a: "R", w: "the current data" }, { t: T.audit, a: "W", w: "records the download" }],
+          next: ["The browser saves a file named like <list>_v<N>_<date>_csv.zip. Nothing changes on the screen."] },
         { m: "POST", p: /^\/api\/format-templates\/\d+\/approve$/, title: "Approve a list version", who: OWNER + ", who did not submit it",
           what: "Puts the version in use.",
           steps: [
@@ -294,6 +304,14 @@ window.FLOWS = (function () {
               "Writes them as XML into a temporary file and sends it, then deletes the file. The source tables are not read: this is the stored copy."],
           db: [{ t: T.dv, a: "R", w: "the version header and layout" }, { t: T.rec, a: "R", w: "the records of that version" }],
           next: ["The browser saves <list>_data_v<N>.xml. Nothing changes on the screen."] },
+        { m: "GET", p: /^\/api\/data-versions\/\d+\/csv$/, title: "Download a data version as CSV", who: ANY,
+          what: "The stored data of that version, as a ZIP of CSV files (one per group and per related table).",
+          steps: [
+              "Finds the version layout.",
+              "Reads the stored records that belong to that version, group by group in key order, and writes one temporary CSV file per group and per related table.",
+              "Packs the files into a ZIP and sends it, then deletes the temporary files. The source tables are not read: this is the stored copy."],
+          db: [{ t: T.dv, a: "R", w: "the version header and layout" }, { t: T.rec, a: "R", w: "the records of that version" }],
+          next: ["The browser saves <list>_data_v<N>_csv.zip. Nothing changes on the screen."] },
         { m: "POST", p: /^\/api\/data-versions\/\d+\/send\/review$/, title: "Review a send (before sending)", who: "A List Manager",
           what: "Lists exactly what would be sent and to whom, and issues a review code. Nothing is sent.",
           steps: [

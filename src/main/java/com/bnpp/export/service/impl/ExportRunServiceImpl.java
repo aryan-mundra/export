@@ -31,7 +31,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static com.bnpp.export.service.impl.ExportSupport.reason;
 import static com.bnpp.export.service.impl.ExportSupport.toInt;
@@ -46,7 +48,6 @@ import static com.bnpp.export.service.impl.ExportSupport.trim;
 public class ExportRunServiceImpl implements ExportRunService {
 
     private static final Logger log = LoggerFactory.getLogger(ExportRunServiceImpl.class);
-    private static final String FORMAT = "XML";
 
     private final ExportSupport support;
     private final ExportJobRepository jobs;
@@ -80,28 +81,40 @@ public class ExportRunServiceImpl implements ExportRunService {
             List<SubscriberProfile> recipients = recipients(job);
             job.setStatus("IN_PROGRESS");
             job.setStartedAt(LocalDateTime.now());
-            job.setTotalSubscribers(recipients.size());
+            // One file per subscriber and format: a subscriber with XML and CSV receives two.
+            List<Delivery> deliveries = new ArrayList<>();
+            for (SubscriberProfile subscriber : recipients) {
+                for (String format : formatsOf(subscriber)) {
+                    deliveries.add(new Delivery(subscriber, format));
+                }
+            }
+            job.setTotalSubscribers(deliveries.size());
             jobs.save(job);
             audit.job(jobId, null, "EXPORT_STARTED", "Sending " + job.getListName() + " data version " + job.getDataVersionNumber());
             if (recipients.isEmpty()) {
                 finish(jobId, "COMPLETED", "No subscribers");
                 return;
             }
-            // The file is the same for every subscriber: it is built from the database once, then copied.
-            StorageService.PendingFile body = storage.reserve("send_" + jobId, job.getDataVersionId(), "xml");
+            // The file of a format is the same for every subscriber: it is built from the database once, then copied.
+            Map<String, StorageService.PendingFile> bodies = new LinkedHashMap<>();
+            Map<String, Built> builtFiles = new LinkedHashMap<>();
             try {
-                Built built = null;
-                try {
-                    built = new Built(body.temp(), write(job, body.temp()));
-                } catch (RuntimeException ex) {
-                    // Each subscriber then writes its own file, and fails with the reason if it fails again (retryable).
-                    log.warn("Export job {}: the shared file could not be built", jobId, ex);
-                }
-                for (SubscriberProfile subscriber : recipients) {
-                    sendFile(job, subscriber, null, built);
+                for (Delivery delivery : deliveries) {
+                    String format = delivery.format();
+                    if (!bodies.containsKey(format)) {
+                        StorageService.PendingFile body = storage.reserve("send_" + jobId + "_" + format, job.getDataVersionId(), extension(format));
+                        bodies.put(format, body);
+                        try {
+                            builtFiles.put(format, new Built(body.temp(), write(job, format, body.temp())));
+                        } catch (RuntimeException ex) {
+                            // Each subscriber then writes its own file, and fails with the reason if it fails again (retryable).
+                            log.warn("Export job {}: the shared {} file could not be built", jobId, format, ex);
+                        }
+                    }
+                    sendFile(job, delivery.subscriber(), format, null, builtFiles.get(format));
                 }
             } finally {
-                storage.discard(body);
+                bodies.values().forEach(storage::discard);
             }
             settle(jobId);
         } catch (RuntimeException | Error ex) {
@@ -142,7 +155,7 @@ public class ExportRunServiceImpl implements ExportRunService {
         job.setStatus("IN_PROGRESS");
         job.setErrorMessage(null);
         jobs.save(job);
-        sendFile(job, support.requireSubscriber(file.getSubscriberId()), file, null);
+        sendFile(job, support.requireSubscriber(file.getSubscriberId()), StringUtils.defaultIfBlank(file.getFormatType(), "XML"), file, null);
         settle(jobId);
         return jobService.job(jobId);
     }
@@ -158,6 +171,26 @@ public class ExportRunServiceImpl implements ExportRunService {
         return recipients;
     }
 
+    /** One file to send: a subscriber and one of its formats. */
+    private record Delivery(SubscriberProfile subscriber, String format) {
+    }
+
+    /** The formats a subscriber receives: XML and/or CSV (XML when none is set). */
+    private static List<String> formatsOf(SubscriberProfile subscriber) {
+        List<String> formats = new ArrayList<>();
+        for (String part : StringUtils.defaultString(subscriber.getFormatType()).split(",")) {
+            String format = part.trim().toUpperCase(java.util.Locale.ROOT);
+            if (("XML".equals(format) || "CSV".equals(format)) && !formats.contains(format)) {
+                formats.add(format);
+            }
+        }
+        return formats.isEmpty() ? List.of("XML") : formats;
+    }
+
+    private static String extension(String format) {
+        return "CSV".equals(format) ? "zip" : "xml";
+    }
+
     /** The send's file, already written: where it is and how many records it holds. */
     private record Built(Path path, long records) {
     }
@@ -166,11 +199,12 @@ public class ExportRunServiceImpl implements ExportRunService {
      * Builds and delivers one subscriber's file. {@code existing} is the failed file being retried, or null;
      * {@code built} is the send's file to copy, or null to write it from the database.
      */
-    private void sendFile(ExportJob job, SubscriberProfile subscriber, ExportJobSubscriberStatus existing, Built built) {
+    private void sendFile(ExportJob job, SubscriberProfile subscriber, String format, ExportJobSubscriberStatus existing, Built built) {
         ExportJobSubscriberStatus file = existing == null ? new ExportJobSubscriberStatus() : existing;
         file.setExportJobId(job.getId());
         file.setSubscriberId(subscriber.getId());
         file.setSubscriberName(subscriber.getName());
+        file.setFormatType(format);
         file.setStatus("IN_PROGRESS");
         file.setStartedAt(LocalDateTime.now());
         file.setCompletedAt(null);
@@ -178,7 +212,7 @@ public class ExportRunServiceImpl implements ExportRunService {
         file = files.save(file);
         audit.job(job.getId(), subscriber.getId(), "SUBSCRIBER_STARTED", subscriber.getName());
         try {
-            ExportFile written = writeFile(job, subscriber, file, built);
+            ExportFile written = writeFile(job, subscriber, format, file, built);
             DeliveryRecord delivered = deliverWithRetry(subscriber, written, job, file);
             file.setArchivePath(delivered.getArchivePath());
             file.setStatus("COMPLETED");
@@ -199,8 +233,11 @@ public class ExportRunServiceImpl implements ExportRunService {
         }
     }
 
-    /** Writes the stored data version as XML into {@code target} and returns the number of records. */
-    private long write(ExportJob job, Path target) {
+    /** Writes the stored data version as {@code format} (XML, or a CSV ZIP) into {@code target}; returns the number of records. */
+    private long write(ExportJob job, String format, Path target) {
+        if ("CSV".equals(format)) {
+            return dataVersions.writeCsv(job.getDataVersionId(), target);
+        }
         try (Writer out = Files.newBufferedWriter(target, StandardCharsets.UTF_8)) {
             return dataVersions.writeXml(job.getDataVersionId(), out);
         } catch (IOException ex) {
@@ -212,18 +249,18 @@ public class ExportRunServiceImpl implements ExportRunService {
      * Writes a subscriber's file (a copy of the send's file, or from the database), moved to its final name only once
      * complete.
      */
-    private ExportFile writeFile(ExportJob job, SubscriberProfile subscriber, ExportJobSubscriberStatus file, Built built) {
-        StorageService.PendingFile pending = storage.reserve(subscriber.getName(), job.getDataVersionId(), "xml");
+    private ExportFile writeFile(ExportJob job, SubscriberProfile subscriber, String format, ExportJobSubscriberStatus file, Built built) {
+        StorageService.PendingFile pending = storage.reserve(subscriber.getName(), job.getDataVersionId(), extension(format));
         boolean committed = false;
         try {
             long count;
             if (built == null) {
-                count = write(job, pending.temp());
+                count = write(job, format, pending.temp());
             } else {
                 Files.copy(built.path(), pending.temp(), StandardCopyOption.REPLACE_EXISTING);
                 count = built.records();
             }
-            ExportFile written = storage.commit(pending, FORMAT);
+            ExportFile written = storage.commit(pending, format);
             committed = true;
             file.setRecords(toInt(count));
             file.setFilePath(written.getFilePath());

@@ -1,7 +1,7 @@
 # REGLISS Export — backend
 
 The Spring Boot backend of the REGLISS Export module: the REST API under `/api/**` that builds lists from the REGLISS
-source tables (table groups discovered from their keys), stores data versions, compares them, and sends XML files to
+source tables (table groups discovered from their keys), stores data versions, compares them, and sends XML or CSV files to
 subscribers. It serves no web page: the screens are the **export-frontend** Angular application.
 
 - Java 21, Spring Boot 4.2 (Spring Framework 7, Spring Security 7, Hibernate 7, Jackson 3), session cookie, JPA and JDBC.
@@ -44,8 +44,8 @@ other call needs it. CSRF protection is off (the cookie is `SameSite=Lax` and `H
 |---|---|
 | Sign-in | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` |
 | Dashboard | `GET /api/dashboard` |
-| Lists | `/api/lists` (one row per list), `/api/format-templates/**` (versions, page, waiting, counts, tables, column values, preview, save, approve, reject, request changes, XML) |
-| Data versions | `/api/data-versions/**` (take, list, XML, compare, send review, send) |
+| Lists | `/api/lists` (one row per list), `/api/format-templates/**` (versions, page, waiting, counts, tables, column values, preview, save, approve, reject, request changes, XML, CSV) |
+| Data versions | `/api/data-versions/**` (take, list, XML, CSV, compare, send review, send) |
 | Sends | `/api/jobs/**` (history, detail, files, proof, retry) |
 | Subscribers | `/api/subscribers/**` (list, page, formats, add, change, approve endpoint, delete, last file) |
 
@@ -63,4 +63,4 @@ what you did. It is the real application: what you do there really happens.
 * `src/main/resources/static/flows.js`: the text of each API's flow. When an endpoint is added or changed, update it here.
 
 More: [docs/architecture.md](docs/architecture.md), [docs/ver-export-tables.md](docs/ver-export-tables.md),
-[docs/xml-format.md](docs/xml-format.md).
+[docs/xml-format.md](docs/xml-format.md), [docs/csv-format.md](docs/csv-format.md).

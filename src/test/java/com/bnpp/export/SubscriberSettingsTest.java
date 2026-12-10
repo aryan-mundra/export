@@ -55,7 +55,7 @@ class SubscriberSettingsTest {
         assertEquals(List.of("XML", "ALL", "FULL"), List.of(JsonPath.read(plain, "$.formatType"), JsonPath.read(plain, "$.scope"), JsonPath.read(plain, "$.exportMode")),
                 "what is not given gets the default");
 
-        for (String bad : List.of("\"formatType\":\"CSV\"", "\"scope\":\"EVERYTHING\"", "\"exportMode\":\"SOMETIMES\"")) {
+        for (String bad : List.of("\"formatType\":\"PDF\"", "\"scope\":\"EVERYTHING\"", "\"exportMode\":\"SOMETIMES\"")) {
             mockMvc.perform(post("/api/subscribers").with(user("maker").roles("MAKER")).contentType(MediaType.APPLICATION_JSON)
                     .content("{\"name\":\"Bad\"," + bad + ",\"templateId\":" + family + "}")).andExpect(status().isBadRequest());
         }
@@ -66,7 +66,7 @@ class SubscriberSettingsTest {
         assertEquals("DELTA", JsonPath.read(updated, "$.exportMode"), "a mode that is not sent stays as it was");
         assertEquals("EMEA", JsonPath.read(updated, "$.region"));
 
-        assertEquals(List.of("XML"), JsonPath.read(asMaker(get("/api/subscribers/formats")), "$"));
+        assertEquals(List.of("XML", "CSV"), JsonPath.read(asMaker(get("/api/subscribers/formats")), "$"));
         assertEquals(List.of("Fresh"), JsonPath.read(asMaker(get("/api/subscribers?q=emea")), "$[*].name"), "search covers the region");
         String blank = asMaker(put("/api/subscribers/" + subscriber).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"Fresh\",\"businessLine\":\"  \",\"region\":\"\",\"templateId\":" + family + "}"));

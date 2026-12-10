@@ -31,4 +31,10 @@ public interface DataVersionService {
 
     /** Writes a stored version as group XML; returns the number of records. */
     long writeXml(Long id, Writer out);
+
+    /** A stored version as a ZIP of CSV files: one per group and one per related table. */
+    FileDownload csv(Long id);
+
+    /** Writes a stored version as a ZIP of CSV files into {@code target}; returns the number of records. */
+    long writeCsv(Long id, java.nio.file.Path target);
 }

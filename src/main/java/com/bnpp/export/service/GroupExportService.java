@@ -28,4 +28,7 @@ public interface GroupExportService {
 
     /** Writes every record of every group the columns use, as group XML. Returns the number of records. */
     long writeXml(String listName, Integer listVersion, List<FormatField> fields, Writer out);
+
+    /** A list version's current data as a ZIP of CSV files: one per group and one per related table. */
+    FileDownload csv(Long templateId);
 }

@@ -40,7 +40,7 @@ name has at most 30 characters, so the script also runs on Oracle 19c (the oldes
 | `ver_export_data_record` | content of a record, for the run of versions that hold it | list, group, key, first version, end version (empty while current), content hash, the nested record as JSON |
 | `ver_export_data_stage` | record of the version being taken (temporary, per transaction) | group, key, content hash, JSON |
 | `ver_export_job` | send | the data version sent, to whom, by whom, status and counters |
-| `ver_export_job_subscriber` | subscriber file of a send | status, records, file and archive paths, error, retries |
+| `ver_export_job_subscriber` | subscriber file of a send | status, format (XML or CSV), records, file and archive paths, error, retries |
 | `ver_export_delivery` | delivery attempt | file hash, record count, CFT tracking id, archive path, status |
 | `ver_export_audit` | change | who did what to which send, subscriber or list, and when |
 
