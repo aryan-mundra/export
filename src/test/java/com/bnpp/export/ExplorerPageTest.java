@@ -15,7 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The API explorer (static/index.html, a copy of the frontend in static/app, the flow texts in static/flows.js) is served
+ * The API explorer (static/backend-guide.html, a copy of the frontend in static/app, the flow texts in static/flows.js) is served
  * without signing in and may be framed by the application itself; the API stays closed.
  */
 @SpringBootTest
@@ -32,8 +32,8 @@ class ExplorerPageTest {
 
     @Test
     void theExplorerIsServedWithoutSigningIn() throws Exception {
-        mockMvc.perform(get("/")).andExpect(status().isOk()).andExpect(forwardedUrl("index.html"));
-        mockMvc.perform(get("/index.html")).andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("API explorer")));
+        mockMvc.perform(get("/")).andExpect(status().isOk()).andExpect(forwardedUrl("/backend-guide.html"));
+        mockMvc.perform(get("/backend-guide.html")).andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("API explorer")));
         mockMvc.perform(get("/flows.js")).andExpect(status().isOk());
         mockMvc.perform(get("/app/index.html")).andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("tracker.js")))

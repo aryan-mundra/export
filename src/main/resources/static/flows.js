@@ -1,6 +1,6 @@
 /*
  * What each API does, in plain words: the logical flow, the database tables it touches and what happens next.
- * Used by index.html (the API explorer). Table names are the real ones (see docs/ver-export-tables.md).
+ * Used by backend-guide.html (the API explorer). Table names are the real ones (see docs/ver-export-tables.md).
  * Access: R = reads, W = writes (adds or changes rows), D = deletes rows.
  * "Source tables" are the business tables (the gs_ tables of the source schema): the application only ever reads them.
  */

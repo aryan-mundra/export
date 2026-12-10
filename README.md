@@ -58,7 +58,7 @@ real frontend, and after every click, choice or typed search a popup says which 
 words, which database tables it reads or writes, and, behind **What's next**, what happens after it. **Activity** lists
 what you did. It is the real application: what you do there really happens.
 
-* `src/main/resources/static/index.html`: the explorer (frame, popup, activity).
+* `src/main/resources/static/backend-guide.html`: the explorer (frame, popup, activity).
 * `src/main/resources/static/app/`: a build of the frontend (`export-frontend` branch `frontend`, `npm run build`),
   with `<base href="/app/">` and `tracker.js` added to its `index.html`. `tracker.js` only reports clicks and API calls to
   the explorer; the page behaves the same without it.
