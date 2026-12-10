@@ -2,7 +2,9 @@ package com.bnpp.export.service.impl;
 
 import com.bnpp.export.dto.FormatFieldRequest;
 import com.bnpp.export.dto.FormatTemplateRequest;
+import com.bnpp.export.dto.FormatTemplatePageResponse;
 import com.bnpp.export.dto.FormatTemplateResponse;
+import com.bnpp.export.dto.ReviewCountsResponse;
 import com.bnpp.export.entity.ExportList;
 import com.bnpp.export.entity.FormatField;
 import com.bnpp.export.entity.FormatTemplate;
@@ -24,15 +26,17 @@ import com.bnpp.export.security.CurrentUser;
 import com.bnpp.export.service.AuditService;
 import com.bnpp.export.service.FormatTemplateService;
 import com.bnpp.export.service.TableGroupService;
+import com.bnpp.export.util.OffsetPage;
+import com.bnpp.export.util.SqlUtils;
 import com.bnpp.export.util.XmlNames;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -90,6 +94,49 @@ public class FormatTemplateServiceImpl implements FormatTemplateService {
     }
 
     @Override
+    public List<FormatTemplateResponse> versions(Long familyId) {
+        return responses(templateRepository.findByFamilyIdOrderByVersionNumberDesc(familyId));
+    }
+
+    @Override
+    public FormatTemplatePageResponse page(String query, int offset, int limit) {
+        String needle = query == null ? "" : query.trim();
+        OffsetPage page = OffsetPage.of(offset, limit);
+        Page<FormatTemplate> found = needle.isEmpty()
+                ? templateRepository.findAllByOrderByNameAscVersionNumberDesc(page)
+                : templateRepository.findByNameContainingIgnoreCaseOrderByNameAscVersionNumberDesc(needle, page);
+        return new FormatTemplatePageResponse(found.getTotalElements(), (int) page.offset(), responses(found.getContent()));
+    }
+
+    @Override
+    public List<FormatTemplateResponse> waiting() {
+        return responses(templateRepository.findWaitingWithPrevious());
+    }
+
+    @Override
+    public ReviewCountsResponse counts() {
+        return new ReviewCountsResponse(templateRepository.countByStatus("PENDING"), templateRepository.countReturnedTo(CurrentUser.username()));
+    }
+
+    /** Some versions with their columns and the subscribers of their lists, in three queries. */
+    private List<FormatTemplateResponse> responses(List<FormatTemplate> templates) {
+        List<Long> ids = templates.stream().map(FormatTemplate::getId).toList();
+        Map<Long, List<FormatFilter>> filters = SqlUtils.inChunks(ids, filterRepository::findByTemplateIdInOrderByTemplateIdAscIdAsc).stream()
+                .collect(Collectors.groupingBy(FormatFilter::getTemplateId));
+        Map<Long, List<FormatField>> fields = SqlUtils.inChunks(ids, fieldRepository::findByTemplateIdInOrderByTemplateIdAscPositionAsc).stream()
+                .collect(Collectors.groupingBy(FormatField::getTemplateId));
+        fields.forEach((templateId, columns) -> attachFilters(columns, filters.getOrDefault(templateId, List.of())));
+        List<Long> families = templates.stream().map(FormatTemplate::getFamilyId).filter(Objects::nonNull).toList();
+        Map<Long, List<String>> usedBy = SqlUtils.inChunks(families, subscriberRepository::findByTemplateFamilyIdInOrderByNameAsc).stream()
+                .collect(Collectors.groupingBy(SubscriberProfile::getTemplateFamilyId,
+                        Collectors.mapping(SubscriberProfile::getName, Collectors.toList())));
+        return templates.stream()
+                .map(template -> toResponse(template, fields.getOrDefault(template.getId(), List.of()),
+                        usedBy.getOrDefault(template.getFamilyId(), List.of())))
+                .toList();
+    }
+
+    @Override
     public List<FormatField> fields(Long templateId) {
         if (templateId == null) {
             return List.of();
@@ -124,17 +171,6 @@ public class FormatTemplateServiceImpl implements FormatTemplateService {
     @Override
     public String templateName(Long familyId) {
         return latest(familyId).map(FormatTemplate::getName).orElse(null);
-    }
-
-    @Override
-    public Map<Long, String> templateNames() {
-        // Newest version first within each list, so each list gets its current name.
-        Map<Long, String> names = new HashMap<>();
-        templateRepository.findAllByOrderByNameAscVersionNumberDesc().stream()
-                .filter(template -> template.getFamilyId() != null)
-                .sorted(Comparator.comparingInt(FormatTemplate::getVersionNumber).reversed())
-                .forEach(template -> names.putIfAbsent(template.getFamilyId(), template.getName()));
-        return names;
     }
 
     // ------------------------------------------------------------------ saving

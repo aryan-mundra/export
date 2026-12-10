@@ -208,3 +208,68 @@ No code change was needed.
 * Comparison with the old page (same steps as in section 2): **49 of 56** screenshot pairs identical, the largest
   difference 0.005% of the pixels (font anti-aliasing); the same two phone scroll positions as before differ;
   **28 of 28** screens identical in text, elements, attributes and form state.
+
+## 7. Scale fixes: thousands of lists
+
+A database review for "1,000s of lists and more" found five problems. All five are fixed; each fix is its own commit.
+
+| # | Problem | Fix | Measured |
+|---|---|---|---|
+| 1 | `GET /api/format-templates` read with a quadratic filter loop; every send built the XML once per subscriber; the JDBC fetch size was 10 | Filters grouped once; one XML per send, copied for each subscriber; fetch size 500 | 500,000 records: re-take 12.5–15 s → 11–14 s; 2 subscribers get byte-identical files |
+| 2 | No list table: a list was "the first version's id"; no unique name; foreign keys missing; two simultaneous takes could store the same version twice | New `ver_export_list` table (unique name in any case), foreign keys and indexes on every table, one version in use per list, take locks the list row | 4 database-level tests (names, one in use, two takes at once, dangling rows) |
+| 3 | A data version stored a full copy of every record (500,000 records = 432 MB per version) | `ver_export_data_record` stores a record once with the range of versions that hold it; a new version adds only new or changed records | 500k records: 432 MB + 26 MB index → 248 MB + 29 MB for v1; a 1% change adds 5,000 rows, not 500,000; a take takes 18.6 s |
+| 4 | The List, Approvals, Subscribers and Export pages and the sidebar badges read every version, every subscriber and every data version, and the List and Approvals pages repeated it every 15 seconds | Paged, searched and per-list endpoints (below); the screens read only what they show | 5,000 lists (15,000 versions) and 20,000 subscribers: full list 0.85 s and 15.8 MB → a page 0.04 s and 27 kB |
+
+### New endpoints (fix 4)
+
+| Endpoint | Gives | Used by |
+|---|---|---|
+| `GET /api/lists?q=` | One row per list: name, version in use, newest version, number of data versions, newest data version (no columns) | list menus, Export page |
+| `GET /api/format-templates?familyId=` | Every version of one list, with columns | List page: the list being edited and its history |
+| `GET /api/format-templates/page?q=&offset=&limit=` | A page of versions by name, newest first | List page table |
+| `GET /api/format-templates/waiting` | Versions waiting for a List Owner, with the version before each | Approvals |
+| `GET /api/format-templates/counts` | `{waiting, returned}` for the sidebar | badges |
+| `GET /api/subscribers/page?q=&offset=&limit=` | A page of subscribers; `q` also matches the list's name | Subscribers page |
+| `GET /api/subscribers?active=&endpointStatus=` | The existing endpoint, now with two optional filters | send page, Approvals |
+
+`GET /api/format-templates` and `GET /api/subscribers` still work as before, with the same JSON. `limit` is at most 100.
+Searches run in SQL; `%` and `_` in the text are matched literally.
+
+### What changed on screen
+
+Two additions, both approved: the List page table (every version) and the Subscribers table now show **25 a page** with
+a pager like History's ("1–25 of 26 versions", "‹ Previous" / "Next ›"), and the List page table has a search box
+("Search lists...") above it. The Subscribers search still finds a subscriber by its list's name.
+New text: "No list matches." (when a search finds nothing on the List page) and, in the API, the conflict message
+"A list named X was created at the same time. Save again to add this version to it." (fix 2).
+Nothing else changed: the comparison with the old page (same steps as in section 2) shows **every screen identical
+except the List page, which is 73 px taller because of the search box**.
+
+### Proof
+
+* Backend: `mvn test` **28 of 28** (new: `ListIntegrityTest`, `ListPagesTest`, record ranges in `GroupExportFlowTest`).
+* Frontend: `npm run build` clean; `npm run e2e` **9 of 9** (new: "list and subscribers tables: 25 a page, searched in the
+  database").
+* Upgrade scripts `db/oracle/upgrade/1-list-table.sql` and `2-record-ranges.sql` run on a copy of a database made with
+  the old schema: the result has the same columns, constraints and indexes as a new database; the API answers were
+  identical before and after (196 of 198 compared answers the same; the 2 differences are lists added by the test).
+* Scale test on an upgraded 500,000-record database and on 5,000 lists / 20,000 subscribers (timings above).
+
+### Before you deploy
+
+1. **Oracle 19c or later.**
+2. **Stop the application, then run `1-list-table.sql` and `2-record-ranges.sql` in order** (see `docs/oracle-setup.md`).
+   `ver_export_data_record_v1` is kept as a backup; drop it when you are satisfied.
+3. Lists created from now on take their `familyId` from `ver_export_list` (the number may differ from the old
+   "first version's id" for new lists; existing lists keep theirs).
+
+### Still open
+
+* **Retention.** Versions are now cheap (only changes are stored) but never deleted. How long should they be kept?
+  This needs a decision before a delete job is written.
+* **The send page** still loads every active subscriber (0.3 s and 8 MB for 20,000) so that "Select all" works. It
+  could page the choice on the server if subscribers grow into the tens of thousands.
+* **Menus.** The list menu holds one option per list (1.1 MB and 0.07 s for 5,000 lists). Beyond a few thousand
+  lists a search-as-you-type box would serve better than a menu; that would change the screens.
+* **Comparing two versions of 500,000 records** takes 2.5 s for the summary and 4–6 s for a page of records.
+* **Approvals** lists every waiting version; with thousands waiting at once it should be paged.

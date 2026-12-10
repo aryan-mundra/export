@@ -1,5 +1,6 @@
 package com.bnpp.export.service;
 
+import com.bnpp.export.dto.SubscriberPageResponse;
 import com.bnpp.export.dto.SubscriberRequest;
 import com.bnpp.export.dto.SubscriberResponse;
 
@@ -22,7 +23,14 @@ public interface SubscriberService {
     List<String> formats();
 
     /** Every subscriber, optionally searched by name, endpoint or list. */
-    List<SubscriberResponse> list(String query);
+    /**
+     * The subscribers matching {@code query} (name, endpoint, list, business line, region or scope; all when blank), by id;
+     * {@code active} and {@code endpointStatus}, when given, keep only those subscribers.
+     */
+    List<SubscriberResponse> list(String query, Boolean active, String endpointStatus);
+
+    /** A page of the subscribers matching {@code query}, by id; {@code limit} is at most 100. */
+    SubscriberPageResponse page(String query, int offset, int limit);
 
     SubscriberResponse create(SubscriberRequest request);
 

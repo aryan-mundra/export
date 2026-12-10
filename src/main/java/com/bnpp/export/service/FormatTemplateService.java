@@ -2,12 +2,13 @@ package com.bnpp.export.service;
 
 import com.bnpp.export.dto.FormatFieldRequest;
 import com.bnpp.export.dto.FormatTemplateRequest;
+import com.bnpp.export.dto.FormatTemplatePageResponse;
 import com.bnpp.export.dto.FormatTemplateResponse;
+import com.bnpp.export.dto.ReviewCountsResponse;
 import com.bnpp.export.entity.FormatField;
 import com.bnpp.export.entity.FormatTemplate;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -18,6 +19,18 @@ public interface FormatTemplateService {
 
     /** Every version of every list, newest first per list. */
     List<FormatTemplateResponse> list();
+
+    /** Every version of one list, newest first. */
+    List<FormatTemplateResponse> versions(Long familyId);
+
+    /** A page of versions whose name contains {@code query}, by name then newest first; {@code limit} is at most 100. */
+    FormatTemplatePageResponse page(String query, int offset, int limit);
+
+    /** The versions waiting for a List Owner, oldest first, each with the version just before it when there is one. */
+    List<FormatTemplateResponse> waiting();
+
+    /** The sidebar's counts for the signed-in user. */
+    ReviewCountsResponse counts();
 
     /** The columns of a list version, in order. */
     List<FormatField> fields(Long templateId);
@@ -43,8 +56,6 @@ public interface FormatTemplateService {
     /** A list's name, or null. */
     String templateName(Long familyId);
 
-    /** Every list's name by family id, in one query. */
-    Map<Long, String> templateNames();
 
     /** Puts a version in use; the comment is optional. */
     FormatTemplateResponse approve(Long id, String comment);

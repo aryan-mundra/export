@@ -78,7 +78,8 @@ apply.
   database while nobody is doing anything.
 - **Now:** `list()` reads all columns, all filters and all subscribers that chose a list in three queries
   (`findAllByOrderByTemplateIdAscPositionAsc`, `findByTemplateFamilyIdIsNotNullOrderByNameAsc`), groups them in memory
-  and builds the same responses. Single-version paths (save, approve, reject) still read one version as before.
+  and builds the same responses. (The screens no longer call this endpoint for
+  the whole list: see section 7 of `migration-report.md` for the paged endpoints.) Single-version paths (save, approve, reject) still read one version as before.
 - **Benefit:** 4 queries per call whatever the number of versions. Same JSON.
 
 ### 2. History search loaded every job (High)
@@ -93,8 +94,9 @@ apply.
 
 - **Where:** `SubscriberServiceImpl.list()` → `toResponse()`; `GET /api/subscribers`.
 - **Was:** for each subscriber, a query for its list's name and one for its last delivery.
-- **Now:** `FormatTemplateService.templateNames()` (all list names, one query) and
-  `DeliveryRepository.findLatestOfEverySubscriber()` (each subscriber's newest delivery, one query).
+- **Now:** the list names and the newest deliveries are read for the returned subscribers only, in one query each
+  (`ExportListRepository.findAllById`, `DeliveryRepository.findLatestOf`), and the search runs in SQL
+  (`SubscriberRepository.search`), so a page of 25 reads 25 subscribers.
 - **Benefit:** 3 queries whatever the number of subscribers. Same JSON.
 
 ### 5. Quarantine search loaded every held record (Medium)

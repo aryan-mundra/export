@@ -1,5 +1,6 @@
 package com.bnpp.export.service.impl;
 
+import com.bnpp.export.dto.SubscriberPageResponse;
 import com.bnpp.export.dto.SubscriberRequest;
 import com.bnpp.export.dto.SubscriberResponse;
 import com.bnpp.export.entity.DeliveryRecord;
@@ -8,12 +9,17 @@ import com.bnpp.export.exception.BadRequestException;
 import com.bnpp.export.exception.ConflictException;
 import com.bnpp.export.exception.ResourceNotFoundException;
 import com.bnpp.export.repository.DeliveryRepository;
+import com.bnpp.export.repository.ExportListRepository;
 import com.bnpp.export.repository.ExportJobSubscriberStatusRepository;
 import com.bnpp.export.repository.SubscriberRepository;
 import com.bnpp.export.service.AuditService;
 import com.bnpp.export.service.FormatTemplateService;
 import com.bnpp.export.service.SubscriberService;
+import com.bnpp.export.util.OffsetPage;
+import com.bnpp.export.util.SqlUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
@@ -32,9 +38,11 @@ public class SubscriberServiceImpl implements SubscriberService {
     private final ExportJobSubscriberStatusRepository files;
     private final FormatTemplateService templates;
     private final AuditService audit;
+    private final ExportListRepository lists;
 
     public SubscriberServiceImpl(SubscriberRepository subscribers, DeliveryRepository deliveries, ExportJobSubscriberStatusRepository files,
-                                 FormatTemplateService templates, AuditService audit) {
+                                 FormatTemplateService templates, AuditService audit, ExportListRepository lists) {
+        this.lists = lists;
         this.subscribers = subscribers;
         this.deliveries = deliveries;
         this.files = files;
@@ -43,19 +51,35 @@ public class SubscriberServiceImpl implements SubscriberService {
     }
 
     @Override
-    public List<SubscriberResponse> list(String query) {
+    public List<SubscriberResponse> list(String query, Boolean active, String endpointStatus) {
+        return responses(subscribers.search(like(query), active, endpointStatus, Pageable.unpaged()).getContent());
+    }
+
+    @Override
+    public SubscriberPageResponse page(String query, int offset, int limit) {
+        // Searched and paged in the database; list names and last deliveries are read for this page only.
+        OffsetPage page = OffsetPage.of(offset, limit);
+        Page<SubscriberProfile> found = subscribers.search(like(query), null, null, page);
+        return new SubscriberPageResponse(found.getTotalElements(), (int) page.offset(), responses(found.getContent()));
+    }
+
+    /** {@code %text%} in lower case with the wildcards escaped; {@code %} (everything) for no text. */
+    private static String like(String query) {
         String text = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        // List names and last deliveries of every subscriber at once, not two queries per subscriber.
-        Map<Long, String> names = templates.templateNames();
+        return "%" + SqlUtils.likeEscape(text) + "%";
+    }
+
+    /** The subscribers with their list names and last deliveries, in two more queries. */
+    private List<SubscriberResponse> responses(List<SubscriberProfile> found) {
+        List<Long> families = found.stream().map(SubscriberProfile::getTemplateFamilyId).filter(Objects::nonNull).toList();
+        Map<Long, String> names = new HashMap<>();
+        SqlUtils.inChunks(families, lists::findAllById).forEach(list -> names.put(list.getId(), list.getName()));
         Map<Long, DeliveryRecord> lastDelivery = new HashMap<>();
-        for (DeliveryRecord delivery : deliveries.findLatestOfEverySubscriber()) {
+        for (DeliveryRecord delivery : SqlUtils.inChunks(found.stream().map(SubscriberProfile::getId).toList(), deliveries::findLatestOf)) {
             lastDelivery.merge(delivery.getSubscriberId(), delivery, (kept, other) -> other.getId() > kept.getId() ? other : kept);
         }
-        return subscribers.findAllByOrderByIdAsc().stream()
+        return found.stream()
                 .map(subscriber -> SubscriberResponse.from(subscriber, names.get(subscriber.getTemplateFamilyId()), lastDelivery.get(subscriber.getId())))
-                .filter(subscriber -> text.isEmpty() || contains(subscriber.name(), text) || contains(subscriber.cftEndpoint(), text)
-                        || contains(subscriber.templateName(), text) || contains(subscriber.businessLine(), text) || contains(subscriber.region(), text)
-                        || contains(subscriber.scope(), text))
                 .toList();
     }
 

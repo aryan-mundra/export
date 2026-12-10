@@ -44,10 +44,10 @@ other call needs it. CSRF protection is off (the cookie is `SameSite=Lax` and `H
 |---|---|
 | Sign-in | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` |
 | Dashboard | `GET /api/dashboard` |
-| Lists | `/api/format-templates/**` (tables, column values, preview, save, approve, reject, request changes, XML) |
+| Lists | `/api/lists` (one row per list), `/api/format-templates/**` (versions, page, waiting, counts, tables, column values, preview, save, approve, reject, request changes, XML) |
 | Data versions | `/api/data-versions/**` (take, list, XML, compare, send review, send) |
 | Sends | `/api/jobs/**` (history, detail, files, proof, retry) |
-| Subscribers | `/api/subscribers/**` |
+| Subscribers | `/api/subscribers/**` (list, page, formats, add, change, approve endpoint, delete, last file) |
 
 More: [docs/architecture.md](docs/architecture.md), [docs/ver-export-tables.md](docs/ver-export-tables.md),
 [docs/xml-format.md](docs/xml-format.md).
