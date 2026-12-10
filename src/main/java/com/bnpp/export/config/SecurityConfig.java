@@ -37,7 +37,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         // The API explorer page and the copy of the frontend it shows (static files, no data).
-                        .requestMatchers(HttpMethod.GET, "/", "/backend-guide.html", "/flows.js", "/app/**", "/img/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/", "/backend-guide.html", "/app/**", "/img/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/format-templates/*/approve",
                                 "/api/format-templates/*/reject", "/api/format-templates/*/request-changes").hasRole("APPROVER")
                         .requestMatchers(HttpMethod.POST, "/api/subscribers/*/approve-endpoint").hasRole("APPROVER")

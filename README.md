@@ -62,7 +62,7 @@ what you did. It is the real application: what you do there really happens.
 * `src/main/resources/static/app/`: a build of the frontend (`export-frontend` branch `frontend`, `npm run build`),
   with `<base href="/app/">` and `tracker.js` added to its `index.html`. `tracker.js` only reports clicks and API calls to
   the explorer; the page behaves the same without it.
-* `src/main/resources/static/flows.js`: the text of each API's flow. When an endpoint is added or changed, update it here.
+* The text of each API's flow is the `FLOWS` script inside `backend-guide.html` (no separate file). When an endpoint is added or changed, update it here.
 
 More: [docs/architecture.md](docs/architecture.md), [docs/ver-export-tables.md](docs/ver-export-tables.md),
 [docs/xml-format.md](docs/xml-format.md), [docs/csv-format.md](docs/csv-format.md).
