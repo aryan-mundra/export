@@ -38,7 +38,7 @@ set-up.
 
 ## How it is built
 
-* Angular 22, standalone components, hash routing: `#/dashboard`, `#/templates`, `#/approvals`, `#/export`,
+* Angular 22 (22.3.3), standalone components, hash routing: `#/dashboard`, `#/templates`, `#/approvals`, `#/export`,
   `#/history`, `#/subscribers`, `#/subscribers/new`, the same addresses as before (an unknown address shows the
   dashboard).
 * Every visit to a screen loads it again (`core/reuse.ts`): "Loading…", then the screen with its entrance animation,
