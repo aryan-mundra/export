@@ -33,11 +33,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Implementation of {@link DataVersionService}.
@@ -46,6 +44,8 @@ import java.util.Set;
  * ({@link RecordDocuments}). The version's fingerprint is the hash of its layout and of every (group, key, hash); when
  * it equals the list's newest version, that version is returned and nothing is stored. Records are staged in a file
  * while read, so memory use does not grow with the list, and nothing is written until the data is known to be new.
+ * A new version then writes only the records that are new or changed since the newest one
+ * ({@link DataVersionRepository#storeStaged}).
  */
 @Service
 public class DataVersionServiceImpl implements DataVersionService {
@@ -143,22 +143,23 @@ public class DataVersionServiceImpl implements DataVersionService {
         });
     }
 
+    /**
+     * Stores the staged file as the list's new newest version: its header, then its records through the staging
+     * table, where only the new and changed records are written. The list is locked.
+     */
     private Long store(FormatTemplate template, String layout, String fingerprint, Map<String, Long> counts, Path staging) {
         long total = counts.values().stream().mapToLong(Long::longValue).sum();
+        int number = versions.nextNumber(template.getFamilyId());
         Long id = versions.insert(template.getFamilyId(), template.getId(), template.getVersionNumber(), template.getName(),
-                versions.nextNumber(template.getFamilyId()), fingerprint, total, counts, layout, CurrentUser.displayName());
+                number, fingerprint, total, counts, layout, CurrentUser.displayName());
         List<Object[]> batch = new ArrayList<>(PAGE);
-        Set<String> seen = new HashSet<>();
         try (BufferedReader in = Files.newBufferedReader(staging, StandardCharsets.UTF_8)) {
             String line;
             while ((line = in.readLine()) != null) {
                 String[] parts = line.split("\t", 4);
-                if (!seen.add(parts[0] + '\u0000' + parts[1])) {
-                    throw new BadRequestException("Group " + parts[0] + " has key " + parts[1] + " twice: the root key must be unique");
-                }
-                batch.add(new Object[] {id, parts[0], parts[1], parts[2], parts[3]});
+                batch.add(new Object[] {parts[0], parts[1], parts[2], parts[3]});
                 if (batch.size() == PAGE) {
-                    versions.insertRecords(batch);
+                    versions.stage(batch);
                     batch.clear();
                 }
             }
@@ -166,8 +167,12 @@ public class DataVersionServiceImpl implements DataVersionService {
             throw new UncheckedIOException(ex);
         }
         if (!batch.isEmpty()) {
-            versions.insertRecords(batch);
+            versions.stage(batch);
         }
+        versions.stagedTwice().ifPresent(twice -> {
+            throw new BadRequestException("Group " + twice[0] + " has key " + twice[1] + " twice: the root key must be unique");
+        });
+        versions.storeStaged(template.getFamilyId(), number);
         return id;
     }
 

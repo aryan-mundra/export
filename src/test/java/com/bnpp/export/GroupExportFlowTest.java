@@ -136,6 +136,9 @@ class GroupExportFlowTest {
         String v2 = asMaker(post("/api/data-versions?familyId=" + family));
         assertEquals(2, ((Number) JsonPath.read(v2, "$.version.number")).intValue());
         Number second = JsonPath.read(v2, "$.version.id");
+        // Only what changed is written: both persons changed and one was added; the entity is the same record row.
+        assertEquals(6, records(family, null), "3 records of version 1, plus 2 changed and 1 added in version 2");
+        assertEquals(4, records(family, "end_version IS NULL"), "the 4 records of the newest version");
 
         // ---- Synthesis between the two versions.
         String base = "/api/data-versions/" + second + "/compare/" + first;
@@ -211,6 +214,29 @@ class GroupExportFlowTest {
         try (Stream<Path> left = Files.walk(Path.of(storageDirectory))) {
             assertEquals(List.of(), left.filter(path -> path.toString().endsWith(".part")).toList(), "the send's shared file is removed");
         }
+
+        // ---- A record that goes, then comes back: older versions keep what they held.
+        jdbc.execute("DELETE FROM tg_person WHERE person_id = 3");
+        String v3 = asMaker(post("/api/data-versions?familyId=" + family));
+        assertEquals(3, ((Number) JsonPath.read(v3, "$.version.number")).intValue());
+        assertEquals(6, records(family, null), "a removed record only gets its end");
+        assertFalse(download(get("/api/data-versions/" + JsonPath.read(v3, "$.version.id") + "/xml")).contains("person_id=\"3\""));
+        assertEquals(expected, download(get("/api/data-versions/" + second + "/xml")), "version 2 is unchanged");
+        jdbc.execute("INSERT INTO tg_person VALUES (3, 1990)");
+        String v4 = asMaker(post("/api/data-versions?familyId=" + family));
+        assertEquals(4, ((Number) JsonPath.read(v4, "$.version.number")).intValue());
+        assertEquals(7, records(family, null), "the record is back: one new row");
+        assertTrue(download(get("/api/data-versions/" + JsonPath.read(v4, "$.version.id") + "/xml")).contains("person_id=\"3\""));
+        assertEquals(false, JsonPath.read(asMaker(post("/api/data-versions?familyId=" + family)), "$.created"));
+        String back = asMaker(get("/api/data-versions/" + JsonPath.read(v4, "$.version.id") + "/compare/" + second + "/summary"));
+        assertEquals(List.of(0, 0, 0, 3), List.of("added", "removed", "changed", "unchanged").stream()
+                .map(count -> ((Number) JsonPath.read(back, "$.groups[0]." + count)).intValue()).toList(), "version 4 holds what version 2 held");
+    }
+
+    /** The record rows stored for a list, all or those matching a condition. */
+    private int records(Number family, String condition) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM ver_export_data_record WHERE family_id = ?"
+                + (condition == null ? "" : " AND " + condition), Integer.class, family);
     }
 
     private String awaitFinished(Number jobId) throws Exception {

@@ -40,6 +40,7 @@ scripts in `db/oracle/upgrade/`, in their order, as `export_app`, with the modul
 | Script | What it does |
 |---|---|
 | `1-list-table.sql` | adds `ver_export_list` (one row per existing list, same ids), the unique and foreign-key constraints, and indexes |
+| `2-record-ranges.sql` | stores each record once for the run of versions that hold it, as UTF-8 `BLOB`; checks every version holds the same records as before; keeps the old table as `ver_export_data_record_v1` until you drop it (20 s for 500,000 records) |
 
 Each script says at its top what to check first, and stops at the first error.
 

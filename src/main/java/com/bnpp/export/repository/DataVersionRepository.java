@@ -11,6 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -22,17 +23,29 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Data versions of lists: one header row per version in ver_export_data_version, and one row per record in
- * ver_export_data_record (group, key, content hash and the nested record as JSON).
+ * Data versions of lists: one header row per version in ver_export_data_version, and the records in
+ * ver_export_data_record. A record's content is stored once, with the range of the list's versions that hold it:
+ * from {@code first_version} up to, not including, {@code end_version} (empty while the newest version holds it).
+ * A new version adds only the records that are new or changed, and ends the ones that changed or went.
  *
- * <p>Comparison queries: records in both versions are joined on (group, key), and records in only one of them are
- * found with NOT EXISTS. The record JSON is a CLOB: it is only read, never compared, sorted or made DISTINCT.
+ * <p>The records of version N are those with {@code first_version <= N} and {@code end_version} empty or above N.
+ * Comparison queries: records in both versions are joined on (group, key), and records in only one of them are
+ * found with NOT EXISTS. The record JSON is a BLOB (UTF-8): it is only read, never compared, sorted or made DISTINCT.
  */
 @Repository
 public class DataVersionRepository {
 
     private static final String VERSIONS = "ver_export_data_version";
     private static final String RECORDS = "ver_export_data_record";
+    private static final String STAGE = "ver_export_data_stage";
+    /**
+     * The records of one version, {@code r}: binds are the list, then the version number twice ({@link At#binds}).
+     * Given as values (not joined to the header), so Oracle reads them in key order along the primary key.
+     */
+    private static final String IN_VERSION = " r.family_id = ? AND r.first_version <= ? AND (r.end_version IS NULL OR r.end_version > ?)";
+    /** The records of one version as a table (binds as for {@link #IN_VERSION}): group_name, record_key, record_hash, doc. */
+    private static final String VERSION_RECORDS = "(SELECT r.group_name, r.record_key, r.record_hash, r.doc FROM " + RECORDS + " r WHERE"
+            + IN_VERSION + ")";
     private static final String COLUMNS = "id, family_id, template_id, template_version, list_name, version_number, record_count, "
             + "group_counts, created_by, created_at";
     /** The group counts of a version, as JSON (properties in declared order, as with Jackson 2). */
@@ -90,60 +103,118 @@ public class DataVersionRepository {
         return jdbc.queryForObject("SELECT id FROM " + VERSIONS + " WHERE family_id = ? AND version_number = ?", Long.class, familyId, number);
     }
 
-    // ------------------------------------------------------------------ records
+    // ------------------------------------------------------------------ storing records
 
-    /** Stores records: each row is {versionId, group, key, hash, doc}. */
-    public void insertRecords(List<Object[]> rows) {
-        jdbc.batchUpdate("INSERT INTO " + RECORDS + " (version_id, group_name, record_key, record_hash, doc) VALUES (?, ?, ?, ?, ?)", rows);
+    /**
+     * Stages the records of the version being taken (in this transaction only): each row is {group, key, hash, doc}.
+     * {@link #storeStaged} then stores what changed.
+     */
+    public void stage(List<Object[]> rows) {
+        List<Object[]> encoded = rows.stream().map(row -> new Object[] {row[0], row[1], row[2], bytes((String) row[3])}).toList();
+        jdbc.batchUpdate("INSERT INTO " + STAGE + " (group_name, record_key, record_hash, doc) VALUES (?, ?, ?, ?)", encoded);
+    }
+
+    /** A (group, key) staged twice, if any: [group, key]. */
+    public Optional<String[]> stagedTwice() {
+        return jdbc.query("SELECT group_name, record_key FROM " + STAGE + " GROUP BY group_name, record_key HAVING COUNT(*) > 1"
+                + " FETCH FIRST 1 ROWS ONLY", (rs, i) -> new String[] {rs.getString(1), rs.getString(2)}).stream().findFirst();
+    }
+
+    /**
+     * Makes the staged records version {@code number} of the list, the newest: the records of the previous newest
+     * version that are gone or changed end at this version, and the new or changed ones start at it. Unchanged
+     * records are not written. The list must be locked ({@link #lockList}).
+     */
+    public void storeStaged(Long familyId, int number) {
+        jdbc.update("UPDATE " + RECORDS + " r SET r.end_version = ? WHERE r.family_id = ? AND r.end_version IS NULL"
+                + " AND NOT EXISTS (SELECT 1 FROM " + STAGE + " s WHERE s.group_name = r.group_name AND s.record_key = r.record_key"
+                + " AND s.record_hash = r.record_hash)", number, familyId);
+        jdbc.update("INSERT INTO " + RECORDS + " (family_id, group_name, record_key, first_version, record_hash, doc)"
+                + " SELECT ?, s.group_name, s.record_key, ?, s.record_hash, s.doc FROM " + STAGE + " s WHERE NOT EXISTS (SELECT 1 FROM "
+                + RECORDS + " r WHERE r.family_id = ? AND r.group_name = s.group_name AND r.record_key = s.record_key"
+                + " AND r.end_version IS NULL)", familyId, number, familyId);
+    }
+
+    // ------------------------------------------------------------------ reading records
+
+    /** Where a version's records are: its list and its number (a version that does not exist holds no record). */
+    private record At(long family, int number) {
+
+        Object[] binds() {
+            return new Object[] {family, number, number};
+        }
+    }
+
+    private At at(Long versionId) {
+        return jdbc.query("SELECT family_id, version_number FROM " + VERSIONS + " WHERE id = ?",
+                (rs, i) -> new At(rs.getLong(1), rs.getInt(2)), versionId).stream().findFirst().orElse(new At(-1, -1));
+    }
+
+    /** The binds of each version given (as {@link At#binds}) followed by the other values, in order. */
+    private Object[] binds(Object... parts) {
+        List<Object> all = new ArrayList<>();
+        for (Object part : parts) {
+            if (part instanceof At at) {
+                all.addAll(List.of(at.binds()));
+            } else {
+                all.add(part);
+            }
+        }
+        return all.toArray();
     }
 
     /** The next page of a group's records in key order, after {@code afterKey}: [key, doc]. */
     public List<String[]> page(Long versionId, String group, String afterKey, int limit) {
-        return jdbc.query("SELECT record_key, doc FROM " + RECORDS + " WHERE version_id = ? AND group_name = ?"
-                        + (afterKey == null ? "" : " AND record_key > ?") + " ORDER BY record_key FETCH FIRST " + limit + " ROWS ONLY",
-                (rs, i) -> new String[] {rs.getString(1), rs.getString(2)},
-                afterKey == null ? new Object[] {versionId, group} : new Object[] {versionId, group, afterKey});
+        At at = at(versionId);
+        return jdbc.query("SELECT r.record_key, r.doc FROM " + RECORDS + " r WHERE" + IN_VERSION + " AND r.group_name = ?"
+                        + (afterKey == null ? "" : " AND r.record_key > ?") + " ORDER BY r.record_key FETCH FIRST " + limit + " ROWS ONLY",
+                (rs, i) -> new String[] {rs.getString(1), text(rs.getBytes(2))},
+                afterKey == null ? binds(at, group) : binds(at, group, afterKey));
     }
 
     public Optional<String> doc(Long versionId, String group, String key) {
-        return jdbc.query("SELECT doc FROM " + RECORDS + " WHERE version_id = ? AND group_name = ? AND record_key = ?",
-                (rs, i) -> rs.getString(1), versionId, group, key).stream().findFirst();
+        return jdbc.query("SELECT r.doc FROM " + RECORDS + " r WHERE" + IN_VERSION + " AND r.group_name = ? AND r.record_key = ?",
+                (rs, i) -> text(rs.getBytes(1)), binds(at(versionId), group, key)).stream().findFirst();
     }
 
     // ------------------------------------------------------------------ comparing two versions
 
     /** Per group: {added, removed, changed, unchanged} from {@code before} to {@code after}. */
-    public Map<String, long[]> countChanges(Long after, Long before) {
+    public Map<String, long[]> countChanges(Long afterId, Long beforeId) {
+        At after = at(afterId);
+        At before = at(beforeId);
         Map<String, long[]> counts = new LinkedHashMap<>();
         jdbc.query("SELECT a.group_name, SUM(CASE WHEN a.record_hash <> b.record_hash THEN 1 ELSE 0 END),"
                         + " SUM(CASE WHEN a.record_hash = b.record_hash THEN 1 ELSE 0 END)"
-                        + " FROM " + RECORDS + " a JOIN " + RECORDS + " b ON b.version_id = ? AND b.group_name = a.group_name"
-                        + " AND b.record_key = a.record_key WHERE a.version_id = ? GROUP BY a.group_name",
+                        + " FROM " + VERSION_RECORDS + " a JOIN " + VERSION_RECORDS + " b ON b.group_name = a.group_name"
+                        + " AND b.record_key = a.record_key GROUP BY a.group_name",
                 rs -> {
                     long[] c = counts.computeIfAbsent(rs.getString(1), ignored -> new long[4]);
                     c[2] = rs.getLong(2);
                     c[3] = rs.getLong(3);
-                }, before, after);
+                }, binds(after, before));
         for (int side = 0; side < 2; side++) {
             int index = side;
-            jdbc.query("SELECT a.group_name, COUNT(*) FROM " + RECORDS + " a WHERE a.version_id = ? AND NOT EXISTS (SELECT 1 FROM "
-                            + RECORDS + " b WHERE b.version_id = ? AND b.group_name = a.group_name AND b.record_key = a.record_key)"
+            jdbc.query("SELECT a.group_name, COUNT(*) FROM " + VERSION_RECORDS + " a WHERE NOT EXISTS (SELECT 1 FROM "
+                            + VERSION_RECORDS + " b WHERE b.group_name = a.group_name AND b.record_key = a.record_key)"
                             + " GROUP BY a.group_name",
                     rs -> {
                         counts.computeIfAbsent(rs.getString(1), ignored -> new long[4])[index] = rs.getLong(2);
-                    }, side == 0 ? after : before, side == 0 ? before : after);
+                    }, binds(side == 0 ? after : before, side == 0 ? before : after));
         }
         return counts;
     }
 
     /** The next page of a group's changed records (in both versions, different hashes): [key, after doc, before doc]. */
-    public List<String[]> changedPage(Long after, Long before, String group, String afterKey, int limit) {
-        return jdbc.query("SELECT a.record_key, a.doc, b.doc FROM " + RECORDS + " a JOIN " + RECORDS + " b"
-                        + " ON b.version_id = ? AND b.group_name = a.group_name AND b.record_key = a.record_key"
-                        + " WHERE a.version_id = ? AND a.group_name = ? AND a.record_hash <> b.record_hash"
+    public List<String[]> changedPage(Long afterId, Long beforeId, String group, String afterKey, int limit) {
+        At after = at(afterId);
+        At before = at(beforeId);
+        return jdbc.query("SELECT a.record_key, a.doc, b.doc FROM " + VERSION_RECORDS + " a JOIN " + VERSION_RECORDS + " b"
+                        + " ON b.group_name = a.group_name AND b.record_key = a.record_key"
+                        + " WHERE a.group_name = ? AND a.record_hash <> b.record_hash"
                         + (afterKey == null ? "" : " AND a.record_key > ?") + " ORDER BY a.record_key FETCH FIRST " + limit + " ROWS ONLY",
-                (rs, i) -> new String[] {rs.getString(1), rs.getString(2), rs.getString(3)},
-                afterKey == null ? new Object[] {before, after, group} : new Object[] {before, after, group, afterKey});
+                (rs, i) -> new String[] {rs.getString(1), text(rs.getBytes(2)), text(rs.getBytes(3))},
+                afterKey == null ? binds(after, before, group) : binds(after, before, group, afterKey));
     }
 
     /** A record of either version, with both sides' hash and content (null on the side it is missing from). */
@@ -161,17 +232,19 @@ public class DataVersionRepository {
     }
 
     /** One page of a group's records across both versions, filtered by change and key text: the total and the page. */
-    public Map.Entry<Long, List<Compared>> compared(Long after, Long before, String group, RecordChange.Filter filter, String query,
+    public Map.Entry<Long, List<Compared>> compared(Long afterId, Long beforeId, String group, RecordChange.Filter filter, String query,
                                                      int offset, int limit) {
+        At after = at(afterId);
+        At before = at(beforeId);
         // Every key of either version once: the newer version's records (with the older one's when present), then
         // the older version's records missing from the newer one.
         String union = "SELECT a.record_key AS record_key, a.record_hash AS after_hash, b.record_hash AS before_hash,"
                 + " a.doc AS after_doc, b.doc AS before_doc"
-                + " FROM " + RECORDS + " a LEFT JOIN " + RECORDS + " b ON b.version_id = ? AND b.group_name = a.group_name"
-                + " AND b.record_key = a.record_key WHERE a.version_id = ? AND a.group_name = ?"
-                + " UNION ALL SELECT b.record_key, CAST(NULL AS VARCHAR2(64)), b.record_hash, TO_CLOB(NULL), b.doc FROM " + RECORDS + " b"
-                + " WHERE b.version_id = ? AND b.group_name = ? AND NOT EXISTS (SELECT 1 FROM " + RECORDS + " x"
-                + " WHERE x.version_id = ? AND x.group_name = b.group_name AND x.record_key = b.record_key)";
+                + " FROM " + VERSION_RECORDS + " a LEFT JOIN " + VERSION_RECORDS + " b ON b.group_name = a.group_name"
+                + " AND b.record_key = a.record_key WHERE a.group_name = ?"
+                + " UNION ALL SELECT b.record_key, CAST(NULL AS VARCHAR2(64)), b.record_hash, TO_BLOB(NULL), b.doc FROM " + VERSION_RECORDS + " b"
+                + " WHERE b.group_name = ? AND NOT EXISTS (SELECT 1 FROM " + VERSION_RECORDS + " x"
+                + " WHERE x.group_name = b.group_name AND x.record_key = b.record_key)";
         String from = " FROM (" + union + ") u WHERE " + switch (filter) {
             case ADDED -> "u.before_hash IS NULL";
             case REMOVED -> "u.after_hash IS NULL";
@@ -180,7 +253,7 @@ public class DataVersionRepository {
             case ALL -> "1 = 1";
             case CHANGES -> "(u.after_hash IS NULL OR u.before_hash IS NULL OR u.after_hash <> u.before_hash)";
         };
-        List<Object> binds = new ArrayList<>(List.of(before, after, group, before, group, after));
+        List<Object> binds = new ArrayList<>(List.of(binds(after, before, group, before, group, after)));
         if (query != null && !query.isBlank()) {
             from += " AND LOWER(u.record_key) LIKE ? ESCAPE '\\'";
             binds.add("%" + SqlUtils.likeEscape(query.trim().toLowerCase(java.util.Locale.ROOT)) + "%");
@@ -191,7 +264,7 @@ public class DataVersionRepository {
         pageBinds.add(limit);
         List<Compared> page = jdbc.query("SELECT u.record_key, u.after_hash, u.before_hash, u.after_doc, u.before_doc" + from
                         + " ORDER BY u.record_key OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
-                (rs, i) -> new Compared(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)),
+                (rs, i) -> new Compared(rs.getString(1), rs.getString(2), rs.getString(3), text(rs.getBytes(4)), text(rs.getBytes(5))),
                 pageBinds.toArray());
         return Map.entry(total == null ? 0L : total, page);
     }
@@ -211,6 +284,15 @@ public class DataVersionRepository {
         } catch (JacksonException ex) {
             return Map.of();
         }
+    }
+
+    /** A record's JSON as stored (UTF-8). */
+    private static byte[] bytes(String doc) {
+        return doc.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String text(byte[] doc) {
+        return doc == null ? null : new String(doc, StandardCharsets.UTF_8);
     }
 
     private static String json(Object value) {

@@ -23,7 +23,7 @@ Script, or `sqlplus @ver-export-schema.sql`). `reset-export-tables.sql` drops th
 so the script can be run again. Users are added with `create-user.sql`. See `docs/oracle-setup.md`.
 
 Oracle types: ids are `NUMBER(19)` identity columns, flags `NUMBER(1)` (0 or 1), texts `VARCHAR2(n CHAR)` (error
-messages and audit details `VARCHAR2(4000)`, cut to fit in bytes), JSON documents `CLOB`, times `TIMESTAMP(6)`. Every
+messages and audit details `VARCHAR2(4000)`, cut to fit in bytes), JSON documents `CLOB` (the records of data versions: `BLOB`, UTF-8), times `TIMESTAMP(6)`. Every
 name has at most 30 characters, so the script also runs on Oracle 19c (the oldest version the application supports).
 
 ## The tables
@@ -37,7 +37,8 @@ name has at most 30 characters, so the script also runs on Oracle 19c (the oldes
 | `ver_export_template_field` | column of a list version | group table and column, its name in the file, how the table joins its group |
 | `ver_export_template_filter` | value kept for a column | list version, table, column and one chosen value (several rows per column) |
 | `ver_export_data_version` | data version | list, number, fingerprint, records per group, layout (groups, tables, XML names) |
-| `ver_export_data_record` | record of a data version | group, key, content hash, the nested record as JSON |
+| `ver_export_data_record` | content of a record, for the run of versions that hold it | list, group, key, first version, end version (empty while current), content hash, the nested record as JSON |
+| `ver_export_data_stage` | record of the version being taken (temporary, per transaction) | group, key, content hash, JSON |
 | `ver_export_job` | send | the data version sent, to whom, by whom, status and counters |
 | `ver_export_job_subscriber` | subscriber file of a send | status, records, file and archive paths, error, retries |
 | `ver_export_delivery` | delivery attempt | file hash, record count, CFT tracking id, archive path, status |
@@ -59,3 +60,14 @@ A data version stores each record once, as JSON with sorted keys, empty values l
 order, so equal data gives equal hashes. The version's fingerprint is the hash of its layout and every record hash:
 taking a version when nothing changed returns the newest one and stores nothing. Synthesis joins two versions on
 (group, key): equal hashes are unchanged records, which are never read.
+
+A record's content is stored once for the whole run of versions that hold it: `first_version` is the first of them,
+`end_version` the first version without it (empty while the newest version holds it). Version N is every record with
+`first_version <= N` and `end_version` empty or above N. Taking a new version stages its records in
+`ver_export_data_stage`, then, in one transaction with the list locked: the current records that are gone or changed
+get `end_version` = N, and the new or changed ones are inserted with `first_version` = N. Unchanged records are not
+written, so a version costs space for what changed only.
+
+Measured on 500,000 records (Oracle 23ai Free, one machine): the first version takes 277 MB (it took 458 MB as a full
+copy with CLOB documents); a second version with 1% of the records changed adds 5,000 rows (a full copy added 458 MB),
+and is taken in 19 s.
