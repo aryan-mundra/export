@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnInit, TemplateRef, ViewChild, ViewEncapsulation, inject } from "@angular/core";
 import { NgTemplateOutlet } from "@angular/common";
 import { Screen } from "./screen";
-import { Family, HistoryEvent, historyEvents, statusPill, templateFamilies } from "./lists";
+import { Family, HistoryEvent, historyEvents, listFamilies, statusPill, templateFamilies } from "./lists";
 import { Badges } from "../core/badges";
 import { Draft, DraftField } from "../core/state";
 
@@ -9,6 +9,9 @@ interface FilterEdit {
     index: number; selected: Set<string>; values: string[]; truncated: boolean; q: string; loading: boolean; error: string | null; seq?: number;
     top: number; left: number;
 }
+
+/** Versions in the table at a time. */
+const LIST_PAGE = 25;
 
 function tableKey(table: unknown): string {
     return table ? String(table).toLowerCase() : "";
@@ -20,7 +23,8 @@ function fieldKey(table: unknown, column: unknown): string {
 
 /**
  * Create a List: columns picked from the table groups, then a preview per group with Excel-like filters on the column
- * headers; saving sends a new version for approval.
+ * headers; saving sends a new version for approval. Below, every version of every list, 25 a page, searchable by name.
+ * Only the list being edited is read with its versions; the menu reads one row per list.
  */
 @Component({
     selector: "app-templates",
@@ -39,6 +43,9 @@ export class Templates extends Screen implements OnInit {
     sourcesError: string | null = null;
     filterEdit: FilterEdit | null = null;
     private searchTimer: ReturnType<typeof setTimeout> | undefined;
+    private listSearchTimer: ReturnType<typeof setTimeout> | undefined;
+    /** The newest list picked in the menu: an older pick that loads late is ignored. */
+    private pickSeq = 0;
     readonly statusPill = statusPill;
 
     ngOnInit(): void {
@@ -48,18 +55,33 @@ export class Templates extends Screen implements OnInit {
     }
 
     protected async refresh(): Promise<void> {
-        const [templates, sources] = await Promise.all([
-            this.api.get("/api/format-templates"),
+        const familyId = this.state.templateDraft ? this.state.templateDraft.familyId : null;
+        const [lists, page, versions, sources] = await Promise.all([
+            this.api.get("/api/lists"),
+            this.loadPage(),
+            this.loadVersions(familyId),
             this.api.get("/api/format-templates/tables").catch(error => ({ error }))
         ]);
-        this.state.templates = templates;
+        this.state.lists = lists;
+        this.state.templatePage = page;
+        this.state.listVersions = versions;
         this.sources = sources.error ? [] : sources;
         this.sourcesError = sources.error ? sources.error.message : null;
         if (!this.state.templateDraft) this.state.templateDraft = this.draftFromActive();
         if (this.state.activeTable === null || !this.sources.some(source => tableKey(source.table) === this.state.activeTable)) {
             this.state.activeTable = this.sources[0] ? tableKey(this.sources[0].table) : null;
         }
-        this.badges.update(this.state.templates);
+        this.badges.update();
+    }
+
+    /** One page of versions for the table. */
+    private loadPage(): Promise<any> {
+        return this.api.get(`/api/format-templates/page?q=${encodeURIComponent(this.state.search["templates"])}&offset=${this.state.listOffset["templates"]}&limit=${LIST_PAGE}`);
+    }
+
+    /** Every version of one list, newest first (none for a new list). */
+    private loadVersions(familyId: any): Promise<any[]> {
+        return familyId ? this.api.get(`/api/format-templates?familyId=${encodeURIComponent(familyId)}`) : Promise.resolve([]);
     }
 
     protected override afterLoad(): void {
@@ -70,15 +92,23 @@ export class Templates extends Screen implements OnInit {
         return 15000;
     }
 
+    /** Every 15 seconds: the table's page and the list being edited, redrawn only when a version changed. */
     protected override async pollOnce(): Promise<void> {
+        const familyId = this.draft.familyId;
+        const offset = this.state.listOffset["templates"];
+        const search = this.state.search["templates"];
         try {
-            const templates = await this.api.get<any[]>("/api/format-templates");
-            const before = this.state.templates.map(item => item.id + ":" + item.status + ":" + item.active).join();
-            const after = templates.map(item => item.id + ":" + item.status + ":" + item.active).join();
-            if (before !== after) {
-                this.state.templates = templates;
-                this.badges.update(templates);
+            const [page, versions] = await Promise.all([this.loadPage(), this.loadVersions(familyId)]);
+            const shown = (items: any[]) => items.map(item => item.id + ":" + item.status + ":" + item.active).join();
+            const before = this.state.templatePage;
+            if (offset === this.state.listOffset["templates"] && search === this.state.search["templates"]
+                && (page.total !== before.total || shown(page.templates) !== shown(before.templates))) {
+                // A version was added: a list may be new too, for the menu.
+                if (page.total !== before.total) this.state.lists = await this.api.get("/api/lists");
+                this.state.templatePage = page;
             }
+            if (familyId === this.draft.familyId && shown(versions) !== shown(this.state.listVersions)) this.state.listVersions = versions;
+            this.badges.update();
         } catch {
             /* keep the current screen if a refresh fails */
         }
@@ -87,6 +117,7 @@ export class Templates extends Screen implements OnInit {
     override ngOnDestroy(): void {
         super.ngOnDestroy();
         clearTimeout(this.searchTimer);
+        clearTimeout(this.listSearchTimer);
     }
 
     /* ---------- The list being built ---------- */
@@ -96,11 +127,13 @@ export class Templates extends Screen implements OnInit {
     }
 
     get families(): Family[] {
-        return templateFamilies(this.state.templates);
+        return listFamilies(this.state.lists);
     }
 
+    /** The list being edited, from its versions: the version in use and the newest, with their columns. */
     get current(): Family | undefined {
-        return this.families.find(family => String(family.id) === String(this.draft.familyId));
+        if (!this.draft.familyId) return undefined;
+        return templateFamilies(this.state.listVersions).find(family => String(family.id) === String(this.draft.familyId));
     }
 
     get onPreview(): boolean {
@@ -108,7 +141,7 @@ export class Templates extends Screen implements OnInit {
     }
 
     draftFromActive(familyId: any = null): Draft {
-        const family = familyId ? templateFamilies(this.state.templates).find(item => String(item.id) === String(familyId)) : null;
+        const family = familyId ? templateFamilies(this.state.listVersions).find(item => String(item.id) === String(familyId)) : null;
         if (!family) return { familyId: null, name: "", fields: [] };
         return {
             familyId: family.id,
@@ -117,9 +150,19 @@ export class Templates extends Screen implements OnInit {
         };
     }
 
-    pickList(value: string): void {
-        this.state.templateDraft = this.draftFromActive(value || null);
-        this.state.templateStep = "columns";
+    /** A list picked in the menu: its versions are read, then its newest version is put in the editor. */
+    async pickList(value: string): Promise<void> {
+        const familyId = value || null;
+        const seq = ++this.pickSeq;
+        try {
+            const versions = await this.loadVersions(familyId);
+            if (seq !== this.pickSeq) return;
+            this.state.listVersions = versions;
+            this.state.templateDraft = this.draftFromActive(familyId);
+            this.state.templateStep = "columns";
+        } catch (error) {
+            this.toast.show((error as Error).message, "error");
+        }
     }
 
     sourceOf(table: unknown): any {
@@ -464,7 +507,39 @@ export class Templates extends Screen implements OnInit {
     }
 
     history(familyId: any): HistoryEvent[] {
-        return historyEvents(this.state.templates, familyId);
+        return historyEvents(this.state.listVersions, familyId);
+    }
+
+    /* ---------- The table of versions: 25 a page, searchable by name ---------- */
+
+    get tablePage(): any {
+        return this.state.templatePage || { total: 0, offset: 0, templates: [] };
+    }
+
+    get listSearch(): string {
+        return this.state.search["templates"];
+    }
+
+    onListSearch(value: string): void {
+        this.state.search["templates"] = value;
+        this.state.listOffset["templates"] = 0;
+        clearTimeout(this.listSearchTimer);
+        this.listSearchTimer = setTimeout(async () => {
+            try {
+                this.state.templatePage = await this.loadPage();
+            } catch (error) {
+                this.toast.show((error as Error).message, "error");
+            }
+        }, 200);
+    }
+
+    async turnPage(step: number): Promise<void> {
+        this.state.listOffset["templates"] = Math.max(0, this.state.listOffset["templates"] + step * LIST_PAGE);
+        try {
+            this.state.templatePage = await this.loadPage();
+        } catch (error) {
+            this.toast.show((error as Error).message, "error");
+        }
     }
 
     async save(event: Event): Promise<void> {
@@ -480,6 +555,7 @@ export class Templates extends Screen implements OnInit {
             this.toast.show(saved.name + " version " + saved.versionNumber + " is pending for approval", "success");
             await this.refresh();
             // Stay on the list just saved, so its next version can be edited straight away.
+            this.state.listVersions = await this.loadVersions(saved.familyId);
             this.state.templateDraft = this.draftFromActive(saved.familyId);
             if (this.state.templateStep === "data") this.loadGroupPreview();
         } catch (error) {

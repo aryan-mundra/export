@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, ViewEncapsulation, inject } from "@angular/core";
 import { Router } from "@angular/router";
 import { Screen } from "./screen";
-import { Family, notApprovedText, templateFamilies } from "./lists";
+import { Family, listFamilies, notApprovedText } from "./lists";
 import { SUBSCRIBER_MODES, SUBSCRIBER_NOTE, SUBSCRIBER_SCOPES } from "../core/format";
 
 /** Add subscriber: the formats, the list, and where the file is delivered. */
@@ -26,8 +26,8 @@ export class SubscriberNew extends Screen implements OnInit {
     }
 
     protected async refresh(): Promise<void> {
-        [this.state.templates, this.state.formats] = await Promise.all([this.api.get("/api/format-templates"), this.api.get("/api/subscribers/formats")]);
-        this.families = templateFamilies(this.state.templates);
+        [this.state.lists, this.state.formats] = await Promise.all([this.api.get("/api/lists"), this.api.get("/api/subscribers/formats")]);
+        this.families = listFamilies(this.state.lists);
     }
 
     formatChoices(): string[] {
@@ -56,6 +56,7 @@ export class SubscriberNew extends Screen implements OnInit {
             });
             this.toast.show("Subscriber added", "success");
             this.state.search["subscribers"] = "";
+            this.state.listOffset["subscribers"] = 0;
             this.router.navigateByUrl("/subscribers");
         } catch (error) {
             this.toast.show((error as Error).message, "error");

@@ -7,16 +7,22 @@ export interface Draft { familyId: number | null; name: string; fields: DraftFie
 /**
  * What the page keeps while the user moves between screens, as before: searches, the History page and its open send,
  * the list being built, the Export page's tab and its Synthesis, the dashboard numbers (they set how often screens
- * refresh) and the newest lists (for the sidebar's counts).
+ * refresh) and the lists.
  */
 @Injectable({ providedIn: "root" })
 export class AppState {
     dashboard: any = null;
     dashboardJson: string | null = null;
-    search: Record<string, string> = { history: "", subscribers: "" };
-    listOffset: Record<string, number> = { history: 0 };
+    search: Record<string, string> = { history: "", subscribers: "", templates: "" };
+    listOffset: Record<string, number> = { history: 0, subscribers: 0, templates: 0 };
     openJobId: string | null = null;
+    /** Approvals: the versions waiting for a List Owner, each with the version before it. */
     templates: any[] = [];
+    /** Every list, one row each (GET /api/lists): the list menus. */
+    lists: any[] = [];
+    /** The List page: every version of the list being edited, and the page of versions in the table. */
+    listVersions: any[] = [];
+    templatePage: any = null;
     templateDraft: Draft | null = null;
     templateStep = "columns";
     activeTable: string | null = null;

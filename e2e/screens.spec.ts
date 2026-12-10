@@ -258,3 +258,48 @@ test("history: 25 sends per page, search, open a send", async ({ page }) => {
     await expect(page.locator(".detail-table tbody tr")).toHaveCount(1);
     await expect(page.locator(".detail-table")).toContainText("E2E history receiver " + RUN);
 });
+
+test("list and subscribers tables: 25 a page, searched in the database", async ({ page }) => {
+    const maker = await apiAs(MAKER);
+    const owner = await apiAs(APPROVER);
+    const { root } = await firstGroup(maker);
+    const prefix = "E2E pages " + RUN;
+    const first = await approvedList(maker, owner, prefix + " 00");
+    for (let i = 1; i < 26; i++) {
+        await json(maker.post("/api/format-templates", { data: { name: `${prefix} ${String(i).padStart(2, "0")}`, fields: [field(root.table, root.groupKey)] } }));
+        await json(maker.post("/api/subscribers", { data: { name: `${prefix} receiver ${String(i).padStart(2, "0")}`, templateId: first.familyId } }));
+    }
+    await json(maker.post("/api/subscribers", { data: { name: `${prefix} receiver 26`, templateId: first.familyId } }));
+    await signIn(page, MAKER);
+
+    // The List page: every version, 25 a page.
+    await page.goto("/#/templates");
+    await page.fill('[data-search="templates"]', prefix);
+    await expect(page.locator(".pager")).toContainText("1–25 of 26 versions");
+    await expect(page.locator("tbody tr").first()).toContainText(prefix + " 00");
+    await page.click('[data-list-page="templates:1"]');
+    await expect(page.locator(".pager")).toContainText("26–26 of 26 versions");
+    await expect(page.locator("tbody tr")).toHaveCount(1);
+    await expect(page.locator("tbody tr")).toContainText(prefix + " 25");
+    await page.fill('[data-search="templates"]', prefix + " 07");
+    await expect(page.locator("tbody tr")).toHaveCount(1);
+    await expect(page.locator(".pager")).toHaveCount(0);
+    await page.fill('[data-search="templates"]', "no such list " + RUN);
+    await expect(page.locator(".table-card .empty")).toHaveText("No list matches.");
+    // The menu still holds every list, and picking one loads its newest version into the editor.
+    await page.selectOption("#template-pick", { label: prefix + " 07" });
+    await expect(page.locator(".template-card h2")).toHaveText("Edit " + prefix + " 07");
+
+    // The Subscribers page: 25 a page; the list name finds its subscribers.
+    await page.goto("/#/subscribers");
+    await page.fill('[data-search="subscribers"]', prefix);
+    await expect(page.locator(".pager")).toContainText("1–25 of 26 subscribers");
+    await page.click('[data-list-page="subscribers:1"]');
+    await expect(page.locator(".pager")).toContainText("26–26 of 26 subscribers");
+    await expect(page.locator("tbody tr")).toContainText(prefix + " receiver 26");
+    await page.click('[data-list-page="subscribers:-1"]');
+    await expect(page.locator(".pager")).toContainText("1–25 of 26 subscribers");
+    await page.fill('[data-search="subscribers"]', prefix + " receiver 13");
+    await expect(page.locator("tbody tr")).toHaveCount(1);
+    await expect(page.locator(".pager")).toHaveCount(0);
+});

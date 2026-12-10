@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, OnInit, TemplateRef, ViewChild, ViewEncapsulation } from "@angular/core";
 import { Screen } from "./screen";
-import { Family, notApprovedText, templateFamilies } from "./lists";
+import { Family, listFamilies, notApprovedText } from "./lists";
 import { SUBSCRIBER_MODES, SUBSCRIBER_NOTE, SUBSCRIBER_SCOPES, ownFormats } from "../core/format";
 
-/** Subscribers: who receives a file, in which formats and where; edited in a dialog. */
+const LIST_PAGE = 25;
+
+/** Subscribers: who receives a file, in which formats and where, 25 a page, searchable; edited in a dialog. */
 @Component({
     selector: "app-subscribers",
     changeDetection: ChangeDetectionStrategy.Eager,
@@ -14,7 +16,7 @@ import { SUBSCRIBER_MODES, SUBSCRIBER_NOTE, SUBSCRIBER_SCOPES, ownFormats } from
 })
 export class Subscribers extends Screen implements OnInit {
     @ViewChild("editDialog") editDialog!: TemplateRef<unknown>;
-    subscribers: any[] = [];
+    page: any = { total: 0, offset: 0, subscribers: [] };
     editing: any = null;
     readonly scopes = SUBSCRIBER_SCOPES;
     readonly modes = SUBSCRIBER_MODES;
@@ -28,9 +30,26 @@ export class Subscribers extends Screen implements OnInit {
     }
 
     protected async refresh(): Promise<void> {
-        [this.subscribers, this.state.templates, this.state.formats] = await Promise.all([
-            this.api.get("/api/subscribers?q=" + encodeURIComponent(this.state.search["subscribers"])),
-            this.api.get("/api/format-templates"), this.api.get("/api/subscribers/formats")]);
+        [this.page, this.state.lists, this.state.formats] = await Promise.all([this.loadPage(),
+            this.api.get("/api/lists"), this.api.get("/api/subscribers/formats")]);
+    }
+
+    private loadPage(): Promise<any> {
+        return this.api.get(`/api/subscribers/page?q=${encodeURIComponent(this.state.search["subscribers"])}&offset=${this.state.listOffset["subscribers"]}&limit=${LIST_PAGE}`);
+    }
+
+    get subscribers(): any[] {
+        return this.page.subscribers;
+    }
+
+    async turnPage(step: number): Promise<void> {
+        this.state.listOffset["subscribers"] = Math.max(0, this.state.listOffset["subscribers"] + step * LIST_PAGE);
+        try {
+            this.page = await this.loadPage();
+            (document.getElementById("main") as HTMLElement).scrollIntoView({ block: "start" });
+        } catch (error) {
+            this.toast.show((error as Error).message, "error");
+        }
     }
 
     get search(): string {
@@ -38,7 +57,7 @@ export class Subscribers extends Screen implements OnInit {
     }
 
     get families(): Family[] {
-        return templateFamilies(this.state.templates);
+        return listFamilies(this.state.lists);
     }
 
     formatChoices(): string[] {
@@ -52,6 +71,7 @@ export class Subscribers extends Screen implements OnInit {
 
     onSearch(value: string): void {
         this.state.search["subscribers"] = value;
+        this.state.listOffset["subscribers"] = 0;
         clearTimeout(this.searchTimer);
         this.searchTimer = setTimeout(async () => {
             try {
@@ -109,6 +129,7 @@ export class Subscribers extends Screen implements OnInit {
                 await this.api.delete("/api/subscribers/" + subscriber.id);
                 this.toast.show(subscriber.name + " deleted", "success");
                 await this.refresh();
+                if (!this.page.subscribers.length && this.state.listOffset["subscribers"] > 0) await this.turnPage(-1);
             } catch (error) {
                 this.toast.show((error as Error).message, "error");
             }

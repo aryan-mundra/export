@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, ViewEncapsulation } from "@
 import { NgTemplateOutlet } from "@angular/common";
 import { Screen } from "./screen";
 import { SUBSCRIBER_NOTE, ownFormats } from "../core/format";
+import { listFamilies } from "./lists";
 
 const SEND_PAGE = 10;
 const SYNTHESIS_PAGE = 50;
@@ -74,16 +75,8 @@ export class Export extends Screen implements OnInit {
     async loadLists(): Promise<void> {
         const view = this.view;
         try {
-            const [templates, versions] = await Promise.all([this.api.get<any[]>("/api/format-templates"), this.api.get<any[]>("/api/data-versions")]);
-            const families = new Map<any, any>();
-            templates.forEach(template => {
-                const known = families.get(template.familyId);
-                if (!known || template.versionNumber > known.versionNumber) families.set(template.familyId, template);
-            });
-            view.lists = [...families.values()].sort((a, b) => a.name.localeCompare(b.name)).map(template => {
-                const own = versions.filter(version => version.familyId === template.familyId);
-                return { familyId: template.familyId, name: template.name, versions: own.length, latest: own[0] || null };
-            });
+            const lists = await this.api.get<any[]>("/api/lists");
+            view.lists = listFamilies(lists).map((list: any) => ({ familyId: list.id, name: list.name, versions: list.dataVersions, latest: list.newestData }));
         } catch (error) {
             view.lists = [];
             this.toast.show((error as Error).message, "error");
@@ -160,7 +153,7 @@ export class Export extends Screen implements OnInit {
         d.send = { loading: true };
         try {
             if (!this.state.formats) this.state.formats = await this.api.get("/api/subscribers/formats");
-            const all = (await this.api.get<any[]>("/api/subscribers")).filter(item => item.active);
+            const all = await this.api.get<any[]>("/api/subscribers?active=true");
             if (this.dialog !== d) return;
             const rows = all.map(item => ({
                 id: item.id, name: item.name, formatType: item.formatType, scope: item.scope, exportMode: item.exportMode,

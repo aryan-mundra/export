@@ -83,9 +83,10 @@
         </li>}</ol>} @else {<div class="empty">No history yet.</div>}}</details>}
         </section>
         <section class="table-card" style="margin-top:16px">
+            <div class="xp-toolbar"><input class="search" data-search="templates" placeholder="Search lists..." aria-label="Search lists" [value]="listSearch" autocomplete="off" (input)="onListSearch($any($event.target).value)"></div>
             <table>
                 <thead><tr><th>Name</th><th>Version</th><th>Status</th><th>Used by</th><th>Headers</th><th>Filters</th><th>File</th></tr></thead>
-                <tbody>@for (template of state.templates; track template.id) {<tr>
+                <tbody>@for (template of tablePage.templates; track template.id) {<tr>
         <td>{{ template.name }}</td>
         <td>{{ template.versionNumber }}</td>
         <td><span [class]="statusPill(template).className">{{ statusPill(template).text }}</span>@if (template.reviewComment && (template.status === "CHANGES_REQUESTED" || template.status === "REJECTED")) {<div class="row-rule" [title]="template.reviewedByName || ''">“{{ template.reviewComment }}”</div>}</td>
@@ -95,7 +96,12 @@
         <td><a class="btn-ghost btn-small" [href]="xmlHref(template)" download title="The list's current data, every group, as XML">XML</a></td>
     </tr>}</tbody>
             </table>
-            @if (!state.templates.length) {<div class="empty">No lists yet.</div>}
+            @if (!tablePage.templates.length) {<div class="empty">{{ listSearch ? "No list matches." : "No lists yet." }}</div>}
+            @if (tablePage.total > tablePage.templates.length || tablePage.offset > 0) {<div class="pager xp-pager">
+            <span class="muted">{{ num(tablePage.offset + 1) }}–{{ num(tablePage.offset + tablePage.templates.length) }} of {{ num(tablePage.total) }} versions</span>
+            <button type="button" class="btn-ghost btn-small" data-list-page="templates:-1" [disabled]="tablePage.offset === 0" (click)="turnPage(-1)">‹ Previous</button>
+            <button type="button" class="btn-ghost btn-small" data-list-page="templates:1" [disabled]="tablePage.offset + tablePage.templates.length >= tablePage.total" (click)="turnPage(1)">Next ›</button>
+        </div>}
         </section>}
 <ng-template #arrow let-at> <button type="button" class="th-filter" [class.on]="filterCount(at)" [attr.data-th-filter]="at" [title]="arrowTitle(at)" (click)="toggleFilterMenu(at, $any($event.currentTarget))">{{ filterCount(at) ? "▾ " + filterCount(at) : "▾" }}</button></ng-template>
 <ng-template #filterMenu>@if (filterEdit; as edit) {<div id="filter-menu" class="filter-menu" [style.top.px]="edit.top" [style.left.px]="edit.left">

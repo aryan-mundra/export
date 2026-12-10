@@ -14,6 +14,11 @@ export function templateFamilies(templates: any[]): Family[] {
     return [...families.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The lists of GET /api/lists (already one row each, with the version in use and the newest) in menu order. */
+export function listFamilies(lists: any[]): Family[] {
+    return [...lists].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** Why a list cannot be picked yet: "(waiting for approval)"... */
 export function notApprovedText(family: Family): string {
     return family.inUse ? "" : " (" + (({ PENDING: "waiting for approval", CHANGES_REQUESTED: "changes requested", REJECTED: "rejected" } as Record<string, string>)[family.latest.status] || "not approved") + ")";

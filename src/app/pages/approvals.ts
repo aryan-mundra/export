@@ -33,10 +33,11 @@ export class Approvals extends Screen implements OnInit {
 
     protected async refresh(): Promise<void> {
         if (this.approver) {
-            [this.state.templates, this.subscribers] = await Promise.all([this.api.get("/api/format-templates"), this.api.get("/api/subscribers")]);
+            [this.state.templates, this.subscribers] = await Promise.all([this.api.get("/api/format-templates/waiting"),
+                this.api.get("/api/subscribers?endpointStatus=PENDING")]);
             this.sortPending();
         }
-        this.badges.update(this.state.templates);
+        this.badges.update();
     }
 
     private sortPending(): void {
@@ -53,7 +54,7 @@ export class Approvals extends Screen implements OnInit {
         return !!(user && template.createdBy && user.username && template.createdBy.toLowerCase() === user.username.toLowerCase());
     }
 
-    /** The version before, when it was sent back: the note "Resubmitted after you asked…". */
+    /** The version before (the server sends it with each waiting version), when it was sent back: the note "Resubmitted after you asked…". */
     returned(template: any): any {
         const previous = familyVersions(this.state.templates, template.familyId).filter(item => item.versionNumber < template.versionNumber).pop();
         return previous && previous.status === "CHANGES_REQUESTED" ? previous : null;
@@ -70,13 +71,13 @@ export class Approvals extends Screen implements OnInit {
     protected override async pollOnce(): Promise<void> {
         if (!this.approver) return;
         try {
-            const templates = await this.api.get<any[]>("/api/format-templates");
+            const templates = await this.api.get<any[]>("/api/format-templates/waiting");
             const before = this.state.templates.map(item => item.id + ":" + item.status + ":" + item.active).join();
             if (document.querySelector("#decision-form")) return;
             const after = templates.map(item => item.id + ":" + item.status + ":" + item.active).join();
             if (before !== after) {
                 this.state.templates = templates;
-                this.badges.update(templates);
+                this.badges.update();
                 this.sortPending();
             }
         } catch {
@@ -130,9 +131,9 @@ export class Approvals extends Screen implements OnInit {
             this.decision = null;
             const words = ({ approve: "approved", reject: "rejected", "request-changes": "sent back to the List Manager" } as Record<string, string>)[action];
             this.toast.show(`${saved.name} version ${saved.versionNumber} ${words}`, "success");
-            this.state.templates = await this.api.get("/api/format-templates");
+            this.state.templates = await this.api.get("/api/format-templates/waiting");
             this.sortPending();
-            this.badges.update(this.state.templates);
+            this.badges.update();
         } catch (error) {
             this.toast.show((error as Error).message, "error");
             if (button) button.disabled = false;

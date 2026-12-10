@@ -25,6 +25,11 @@
     </tr>}</tbody>
             </table>
             @if (!subscribers.length) {<div class="empty">No subscribers found.</div>}
+            @if (page.total > subscribers.length || page.offset > 0) {<div class="pager xp-pager">
+            <span class="muted">{{ num(page.offset + 1) }}–{{ num(page.offset + subscribers.length) }} of {{ num(page.total) }} subscribers</span>
+            <button type="button" class="btn-ghost btn-small" data-list-page="subscribers:-1" [disabled]="page.offset === 0" (click)="turnPage(-1)">‹ Previous</button>
+            <button type="button" class="btn-ghost btn-small" data-list-page="subscribers:1" [disabled]="page.offset + subscribers.length >= page.total" (click)="turnPage(1)">Next ›</button>
+        </div>}
         </section>}
 <ng-template #editDialog>@if (editing; as subscriber) {
         <div class="modal-back" id="modal-back" (click)="closeEdit($event)">
