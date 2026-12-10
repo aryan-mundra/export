@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REGLISS Export · API explorer</title>
+<style>
+:root{--green:#00965A;--green-dark:#007a48;--deep:#06281c;--soft:#e8f6ee;--ink:#13211b;--muted:#5c6b64;--line:#e3ebe6;--bg:#f3f6f4;--card:#fff;--warn:#fff6e0;--warn-line:#f0d58a;--red:#b3261e}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;font:15px/1.45 "Source Sans 3","Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+.bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 16px;background:var(--deep);color:#fff}
+.bar strong{font-size:15px;letter-spacing:.02em}
+.bar .sp{flex:1}
+.bar label{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+.bar button{font:inherit;font-size:13px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:8px;padding:4px 10px;cursor:pointer}
+.bar button:hover{background:rgba(255,255,255,.22)}
+.status{font-size:13px;color:#cfe9dd;max-width:46ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.notice{padding:6px 16px;background:var(--warn);border-bottom:1px solid var(--warn-line);font-size:13px}
+iframe{flex:1;width:100%;border:0;background:#fff}
+.back{position:fixed;inset:0;background:rgba(6,40,28,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.back.open{display:flex}
+.pop{background:var(--card);border-radius:16px;width:min(760px,100%);max-height:calc(100vh - 32px);display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.pop header{padding:14px 18px 10px;border-bottom:1px solid var(--line)}
+.pop header small{color:var(--muted);display:block}
+.pop header h2{margin:2px 0 0;font-size:18px;font-family:Outfit,"Segoe UI",sans-serif}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;padding:10px 18px 0}
+.tab{font:inherit;font-size:13px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;cursor:pointer}
+.tab.on{background:var(--green);border-color:var(--green);color:#fff}
+.body{padding:12px 18px;overflow:auto;flex:1}
+.call{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.verb{font:700 12px/1 monospace;color:#fff;background:var(--green);border-radius:6px;padding:4px 7px}
+.verb.POST{background:#2a6fdb}.verb.PUT{background:#9a5b00}.verb.DELETE{background:var(--red)}
+code.url{font:13px monospace;background:var(--soft);border-radius:6px;padding:3px 6px;word-break:break-all}
+.st{font-size:12px;border-radius:999px;padding:2px 8px;background:var(--soft)}
+.st.bad{background:#fde7e5;color:var(--red)}
+h3{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
+ol,ul{margin:0;padding-left:22px}
+li{margin:3px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.acc{font:700 11px/1 monospace;border-radius:5px;padding:3px 6px;background:var(--soft);white-space:nowrap}
+.acc.w{background:#ffe9c7}.acc.d{background:#fde7e5}
+.none{color:var(--muted)}
+pre{margin:0;background:#f6f8f7;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px;overflow:auto;max-height:140px}
+.who{color:var(--muted);font-size:13px}
+.next{border:1px solid var(--green);background:var(--soft);border-radius:10px;padding:8px 14px;margin-top:12px}
+.next h3{margin-top:4px;color:var(--green-dark)}
+footer{display:flex;gap:8px;justify-content:flex-end;padding:10px 18px;border-top:1px solid var(--line)}
+footer .sp{flex:1}
+.btn{font:inherit;border-radius:10px;padding:7px 14px;cursor:pointer;border:1px solid var(--line);background:#fff}
+.btn.primary{background:var(--green);border-color:var(--green);color:#fff;font-weight:600}
+.btn.primary:hover{background:var(--green-dark)}
+.log{width:min(560px,100%)}
+.log li{cursor:pointer}
+.log li:hover{background:var(--soft)}
+</style>
+</head>
+<body>
+<div class="bar">
+  <strong>REGLISS Export · API explorer</strong>
+  <span class="status" id="status">Use the page below as usual. After each click, a popup explains the API that was called.</span>
+  <span class="sp"></span>
+  <label><input type="checkbox" id="auto" checked> Show a popup after each click</label>
+  <button id="logbtn" type="button">Activity (<span id="count">0</span>)</button>
+</div>
+<div class="notice">This is the real application: what you do here really happens on the database (lists are saved, sends go out). Sign in with a test account.</div>
+<iframe id="app" src="app/index.html" title="REGLISS Export"></iframe>
+
+<div class="back" id="back"><div class="pop" id="pop" role="dialog" aria-modal="true" aria-labelledby="ptitle">
+  <header><small id="pdid"></small><h2 id="ptitle"></h2></header>
+  <div class="tabs" id="tabs"></div>
+  <div class="body" id="pbody"></div>
+  <footer><button class="btn" id="pclose" type="button">Close</button><span class="sp"></span><button class="btn primary" id="pnext" type="button">What's next ▸</button></footer>
+</div></div>
+
+<div class="back" id="logback"><div class="pop log" role="dialog" aria-modal="true" aria-label="Activity">
+  <header><h2>Activity</h2><small>Everything you did and the calls it made. Click one to see its explanation.</small></header>
+  <div class="body"><ul id="loglist"></ul></div>
+  <footer><button class="btn" id="logclose" type="button">Close</button></footer>
+</div></div>
+
+<script src="flows.js"></script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var actions = [];          // newest last: {label, screen, calls:[{id,method,url,body,status,ms,download,pending}], auto:boolean}
+  var current = null, quiet = null, shown = null, showNext = false, tab = 0;
+  var SETTLE = 900;          // ms without a new call before the click is considered finished
+  var ATTACH = 2500;         // a call this soon after a click belongs to the click
+
+  function esc(text) { var d = document.createElement("div"); d.textContent = text == null ? "" : String(text); return d.innerHTML; }
+  function maskBody(text) { return String(text || "").replace(/("password"\s*:\s*)"(?:[^"\\]|\\.)*"/g, '$1"••••••"'); }
+  function pretty(text) { try { return JSON.stringify(JSON.parse(text), null, 2); } catch (e) { return text; } }
+  function status(text) { $("status").textContent = text; $("status").title = text; }
+
+  function begin(label, screen) {
+    if (current && !current.auto && current.calls.length) { current.label += " → " + label; schedule(); return; } // still busy: one popup for both
+    current = { label: label, screen: screen, calls: [], at: Date.now(), auto: false };
+    actions.push(current);
+    if (actions.length > 60) actions.shift();
+    $("count").textContent = actions.length;
+    schedule();
+  }
+  function schedule() {
+    clearTimeout(quiet);
+    quiet = setTimeout(finish, SETTLE);
+  }
+  function finish() {
+    var action = current;
+    if (!action) return;
+    if (action.calls.some(function (c) { return c.pending; })) { schedule(); return; }
+    current = null;
+    if (action.auto) { // an automatic refresh never opens a popup; the activity log keeps it
+      status("The page refreshed itself (" + action.calls.map(function (c) { return c.method + " " + c.url.split("?")[0]; }).join(", ") + ").");
+      return;
+    }
+    if (!action.calls.length) { status(action.label + " — no API call (the page only changed what it shows)."); return; }
+    status(action.label + " — " + action.calls.length + " API call" + (action.calls.length === 1 ? "" : "s") + ".");
+    if ($("auto").checked) open(action);
+  }
+
+  window.addEventListener("message", function (event) {
+    var m = event.data;
+    if (event.origin !== location.origin || !m || m.source !== "reg-tracker") return;
+    if (m.type === "action") { begin(m.label, m.screen); return; }
+    if (m.type === "relabel") { var act = current || actions[actions.length - 1]; if (act && !act.auto) act.label = m.label; if (current) schedule(); return; }
+    if (m.type === "api-start") {
+      if (!current) {
+        // Not caused by a click: the page opening, or its automatic refresh.
+        var last = actions[actions.length - 1];
+        if (last && last.auto && Date.now() - last.at < ATTACH) current = last;
+        else { current = { label: "Automatic call by the page (opening a screen or refreshing)", screen: "", calls: [], at: Date.now(), auto: true }; actions.push(current); $("count").textContent = actions.length; }
+      }
+      current.calls.push({ id: m.id, method: m.method, url: m.url, body: m.body, download: m.download, pending: true });
+      schedule();
+      return;
+    }
+    if (m.type === "api-end") {
+      actions.forEach(function (a) { a.calls.forEach(function (c) { if (c.id === m.id && c.pending) { c.pending = false; c.status = m.status; c.ms = m.ms; } }); });
+      if (current) schedule();
+    }
+  });
+
+  /* ---------- the popup ---------- */
+  function open(action) {
+    shown = action; tab = 0; showNext = false;
+    render();
+    $("back").classList.add("open");
+    $("pclose").focus();
+  }
+  function list(items) { return items && items.length ? "<ol>" + items.map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ol>" : ""; }
+  function render() {
+    var action = shown, call = action.calls[tab];
+    $("pdid").textContent = action.label;
+    var flow = window.FLOWS.find(call.method, call.url);
+    $("ptitle").textContent = flow ? flow.title : call.method + " " + call.url.split("?")[0];
+    $("tabs").innerHTML = action.calls.length > 1 ? action.calls.map(function (c, i) {
+      return '<button type="button" class="tab' + (i === tab ? " on" : "") + '" data-tab="' + i + '">' + esc(c.method + " " + c.url.split("?")[0].replace("/api/", "")) + "</button>";
+    }).join("") : "";
+    var h = '<div class="call"><span class="verb ' + esc(call.method) + '">' + esc(call.method) + '</span><code class="url">' + esc(decodeURIComponent(call.url)) + "</code>";
+    if (call.download) h += '<span class="st">file download</span>';
+    else h += '<span class="st' + (call.status >= 400 || call.status === 0 ? " bad" : "") + '">' + (call.pending ? "running…" : "answer " + call.status + " · " + call.ms + " ms") + "</span>";
+    h += "</div>";
+    if (call.status === 401 && !/auth\/(login|me)/.test(call.url)) h += '<p class="none">' + esc(window.FLOWS.note) + "</p>";
+    if (!flow) { $("pbody").innerHTML = h + '<p class="none">This call has no explanation yet.</p>'; $("pnext").style.display = "none"; return; }
+    $("pnext").style.display = "";
+    $("pnext").textContent = showNext ? "◂ Back to the flow" : "What's next ▸";
+    if (showNext) {
+      h += '<div class="next"><h3>What happens after this</h3>' + list(flow.next) + "</div>";
+    } else {
+      h += '<p class="who">Who can call it: ' + esc(flow.who) + "</p><p><strong>" + esc(flow.what) + "</strong></p>";
+      if (call.body) h += "<h3>What the page sent</h3><pre>" + esc(maskBody(pretty(call.body))) + "</pre>";
+      h += "<h3>Logical flow</h3>" + list(flow.steps);
+      h += "<h3>Database</h3>";
+      if (!flow.db.length) h += '<p class="none">It does not touch the database.</p>';
+      else h += "<table><thead><tr><th>Table</th><th>Access</th><th>Why</th></tr></thead><tbody>" + flow.db.map(function (d) {
+        var cls = /D/.test(d.a) ? " d" : /W/.test(d.a) ? " w" : "";
+        var word = d.a.split("/").map(function (x) { return { R: "reads", W: "writes", D: "deletes" }[x]; }).join(" + ");
+        return "<tr><td><code>" + esc(d.t) + '</code></td><td><span class="acc' + cls + '">' + esc(word) + "</span></td><td>" + esc(d.w) + "</td></tr>";
+      }).join("") + "</tbody></table>";
+    }
+    $("pbody").innerHTML = h;
+    $("pbody").scrollTop = 0;
+  }
+  function close() { $("back").classList.remove("open"); shown = null; }
+
+  $("tabs").addEventListener("click", function (e) { var t = e.target.closest("[data-tab]"); if (t) { tab = Number(t.dataset.tab); showNext = false; render(); } });
+  $("pnext").addEventListener("click", function () { showNext = !showNext; render(); });
+  $("pclose").addEventListener("click", close);
+  $("back").addEventListener("click", function (e) { if (e.target === $("back")) close(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { close(); $("logback").classList.remove("open"); } });
+
+  /* ---------- the activity log ---------- */
+  $("logbtn").addEventListener("click", function () {
+    $("loglist").innerHTML = actions.length ? actions.slice().reverse().map(function (a, i) {
+      var index = actions.length - 1 - i;
+      return '<li data-i="' + index + '"><strong>' + esc(a.label) + "</strong><br><span class=\"who\">" + (a.calls.length ? a.calls.map(function (c) { return esc(c.method + " " + c.url.split("?")[0]); }).join(" · ") : "no API call") + "</span></li>";
+    }).join("") : '<li class="none">Nothing yet.</li>';
+    $("logback").classList.add("open");
+  });
+  $("loglist").addEventListener("click", function (e) {
+    var li = e.target.closest("[data-i]"); if (!li) return;
+    var a = actions[Number(li.dataset.i)];
+    if (!a || !a.calls.length) return;
+    $("logback").classList.remove("open");
+    open(a);
+  });
+  $("logclose").addEventListener("click", function () { $("logback").classList.remove("open"); });
+  $("logback").addEventListener("click", function (e) { if (e.target === $("logback")) $("logback").classList.remove("open"); });
+})();
+</script>
+</body>
+</html>

@@ -61,8 +61,9 @@ class FreshDatabaseTest {
         mockMvc.perform(get("/api/system").with(user("maker").roles("MAKER"))).andExpect(status().isNotFound());
         mockMvc.perform(post("/api/system/database").with(user("maker").roles("MAKER")).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"mode\":\"h2\"}")).andExpect(status().isNotFound());
-        mockMvc.perform(get("/")).andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/index.html").with(user("maker").roles("MAKER"))).andExpect(status().isNotFound());
+        // The old page's own files are gone (/ is now the API explorer, see ExplorerPageTest).
+        mockMvc.perform(get("/js/app.js").with(user("maker").roles("MAKER"))).andExpect(status().isNotFound());
+        mockMvc.perform(get("/css/app.css").with(user("maker").roles("MAKER"))).andExpect(status().isNotFound());
         mockMvc.perform(get("/api/subscribers").with(user("maker").roles("MAKER"))).andExpect(status().isOk()).andExpect(content().json("[]"));
     }
 }

@@ -49,5 +49,18 @@ other call needs it. CSRF protection is off (the cookie is `SameSite=Lax` and `H
 | Sends | `/api/jobs/**` (history, detail, files, proof, retry) |
 | Subscribers | `/api/subscribers/**` (list, page, formats, add, change, approve endpoint, delete, last file) |
 
+## API explorer
+
+Open `http://localhost:8082/` (no sign-in needed to see the page; the application inside it asks for one). It shows the
+real frontend, and after every click, choice or typed search a popup says which API was called, its logical flow in
+words, which database tables it reads or writes, and, behind **What's next**, what happens after it. **Activity** lists
+what you did. It is the real application: what you do there really happens.
+
+* `src/main/resources/static/index.html`: the explorer (frame, popup, activity).
+* `src/main/resources/static/app/`: a build of the frontend (`export-frontend` branch `frontend`, `npm run build`),
+  with `<base href="/app/">` and `tracker.js` added to its `index.html`. `tracker.js` only reports clicks and API calls to
+  the explorer; the page behaves the same without it.
+* `src/main/resources/static/flows.js`: the text of each API's flow. When an endpoint is added or changed, update it here.
+
 More: [docs/architecture.md](docs/architecture.md), [docs/ver-export-tables.md](docs/ver-export-tables.md),
 [docs/xml-format.md](docs/xml-format.md).

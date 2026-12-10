@@ -30,11 +30,15 @@ public class SecurityConfig {
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        // The API explorer page and the copy of the frontend it shows (static files, no data).
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/flows.js", "/app/**", "/img/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/format-templates/*/approve",
                                 "/api/format-templates/*/reject", "/api/format-templates/*/request-changes").hasRole("APPROVER")
                         .requestMatchers(HttpMethod.POST, "/api/subscribers/*/approve-endpoint").hasRole("APPROVER")
                         .anyRequest().authenticated())
                 .csrf(csrf -> csrf.disable())
+                // The API explorer (/) shows the application in a frame of the same origin; other sites still cannot frame it.
+                .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .securityContext(context -> context.securityContextRepository(securityContextRepository()))
