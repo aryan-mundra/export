@@ -3,8 +3,9 @@
 The only database of the module is Oracle. Nothing is created at start-up: the DBA creates the module's tables and its
 users once with the scripts in `db/oracle/`, and the module then only reads and writes rows.
 
-Tested on Oracle Database 23ai Free (the `gvenzl/oracle-free` image the tests use). The scripts use no 23ai-only
-feature (no `IF NOT EXISTS`, no `BOOLEAN` column, names of at most 30 characters), so they also run on 12.2 to 19c.
+The application needs **Oracle 19c or later**: Hibernate 7 (Spring Boot 4) supports no older version. Tested on Oracle
+Database 23ai Free (the `gvenzl/oracle-free` image the tests use). The scripts use no 23ai-only feature (no
+`IF NOT EXISTS`, no `BOOLEAN` column, names of at most 30 characters), so they also run on 19c.
 
 ## 1. The two schemas
 

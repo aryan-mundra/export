@@ -4,9 +4,11 @@ import com.bnpp.export.entity.FormatField;
 import com.bnpp.export.model.GroupRow;
 import com.bnpp.export.model.GroupSelection;
 import com.bnpp.export.model.TableGroup;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -26,7 +28,15 @@ final class RecordDocuments {
     static final String VALUES = "values";
     static final String TABLES = "tables";
 
-    private static final ObjectMapper JSON = new ObjectMapper().configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true);
+    /**
+     * The JSON of the stored documents and layouts. Its output must not change: the fingerprint of a data version is
+     * computed from it. Map keys are sorted; record properties keep their declared order (Jackson 2's default, which
+     * Jackson 3 changed to alphabetical).
+     */
+    private static final ObjectMapper JSON = JsonMapper.builder()
+            .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+            .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
+            .build();
 
     private RecordDocuments() {
     }
@@ -82,7 +92,7 @@ final class RecordDocuments {
     static String write(Object value) {
         try {
             return JSON.writeValueAsString(value);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new IllegalStateException(ex);
         }
     }
@@ -94,7 +104,7 @@ final class RecordDocuments {
         }
         try {
             return JSON.readValue(json, Map.class);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new IllegalStateException("A stored record could not be read", ex);
         }
     }
@@ -102,7 +112,7 @@ final class RecordDocuments {
     static <T> T read(String json, Class<T> type) {
         try {
             return JSON.readValue(json, type);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new IllegalStateException("Stored data could not be read", ex);
         }
     }

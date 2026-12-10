@@ -4,7 +4,8 @@ The Spring Boot backend of the REGLISS Export module: the REST API under `/api/*
 source tables (table groups discovered from their keys), stores data versions, compares them, and sends XML files to
 subscribers. It serves no web page: the screens are the **export-frontend** Angular application.
 
-- Java 21, Spring Boot 3.2, Spring Security (session cookie), JPA and JDBC.
+- Java 21, Spring Boot 4.2 (Spring Framework 7, Spring Security 7, Hibernate 7, Jackson 3), session cookie, JPA and JDBC.
+- **Oracle 19c or later** (Hibernate 7 supports no older version).
 - **Oracle only.** The module's tables are created by hand with `db/oracle/ver-export-schema.sql`; nothing creates
   tables or rows at start-up (no demo data, no default users).
 

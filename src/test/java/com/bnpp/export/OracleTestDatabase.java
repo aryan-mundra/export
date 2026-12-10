@@ -9,6 +9,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.Locale;
 
 /**
@@ -121,7 +122,8 @@ public final class OracleTestDatabase {
                 url = given;
                 systemPassword = System.getProperty("test.oracle.system-password", "");
             } else {
-                OracleContainer oracle = new OracleContainer(IMAGE).withPassword(PASSWORD);
+                OracleContainer oracle = new OracleContainer(IMAGE).withPassword(PASSWORD)
+                        .withStartupTimeout(Duration.ofMinutes(5)); // the default minute is too short on a busy machine
                 oracle.start(); // stopped when the test run ends
                 url = oracle.getJdbcUrl();
                 systemPassword = PASSWORD;

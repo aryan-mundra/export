@@ -24,7 +24,7 @@ so the script can be run again. Users are added with `create-user.sql`. See `doc
 
 Oracle types: ids are `NUMBER(19)` identity columns, flags `NUMBER(1)` (0 or 1), texts `VARCHAR2(n CHAR)` (error
 messages and audit details `VARCHAR2(4000)`, cut to fit in bytes), JSON documents `CLOB`, times `TIMESTAMP(6)`. Every
-name has at most 30 characters, so the script also runs on Oracle 12.2 to 19c.
+name has at most 30 characters, so the script also runs on Oracle 19c (the oldest version the application supports).
 
 ## The tables
 

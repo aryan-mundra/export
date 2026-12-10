@@ -3,9 +3,11 @@ package com.bnpp.export.repository;
 import com.bnpp.export.model.DataVersion;
 import com.bnpp.export.model.RecordChange;
 import com.bnpp.export.util.SqlUtils;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -33,7 +35,8 @@ public class DataVersionRepository {
     private static final String RECORDS = "ver_export_data_record";
     private static final String COLUMNS = "id, family_id, template_id, template_version, list_name, version_number, record_count, "
             + "group_counts, created_by, created_at";
-    private static final ObjectMapper JSON = new ObjectMapper();
+    /** The group counts of a version, as JSON (properties in declared order, as with Jackson 2). */
+    private static final ObjectMapper JSON = JsonMapper.builder().disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY).build();
 
     private final JdbcTemplate jdbc;
 
@@ -200,7 +203,7 @@ public class DataVersionRepository {
     private static Map<String, Long> counts(String json) {
         try {
             return json == null ? Map.of() : JSON.readValue(json, new TypeReference<LinkedHashMap<String, Long>>() { });
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             return Map.of();
         }
     }
@@ -208,7 +211,7 @@ public class DataVersionRepository {
     private static String json(Object value) {
         try {
             return JSON.writeValueAsString(value);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new IllegalStateException(ex);
         }
     }

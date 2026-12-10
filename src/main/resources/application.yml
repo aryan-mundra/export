@@ -35,9 +35,11 @@ spring:
     hibernate:
       ddl-auto: none
     open-in-view: false
+  # Jackson 3 writes dates as ISO text already. Properties keep the order the classes declare, as with Jackson 2,
+  # so the JSON of the API is the same as before the move to Spring Boot 4.
   jackson:
-    serialization:
-      write-dates-as-timestamps: false
+    mapper:
+      sort-properties-alphabetically: false
 
 export:
   # The source tables: the table groups are discovered from the primary and foreign keys of this schema

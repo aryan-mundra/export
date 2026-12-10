@@ -2,7 +2,7 @@
 
 The single Spring Boot module (which served its own web page) is now:
 
-* **backend**, staying in the `export` repository: Spring Boot 3.2 / Java 21, REST API under `/api/**` only, Oracle only, no data created at
+* **backend**, staying in the `export` repository: Spring Boot 4.2 / Java 21 (upgraded from 3.2, see section 5), REST API under `/api/**` only, Oracle only, no data created at
   start-up;
 * **frontend**, in a new `export-frontend` repository: Angular 22 (standalone components, hash routing), the same screens as the old page.
 
@@ -131,9 +131,58 @@ Backend data, because of Oracle:
 
 ## 4. Open questions (they do not block anything)
 
-* **Oracle version in production.** The scripts work on 12.2 and later (19c and 23ai included). On 23ai,
+* **Oracle version in production.** The application needs 19c or later (Hibernate 7, see section 5). On 23ai,
   `IF NOT EXISTS` could be used instead of the reset script.
 * **Schema owners.** Which user owns the `VER_EXPORT` tables, and which owns the `GS_` tables? Today the setting is
   `export.source.schema` / `REGLISS_SOURCE_SCHEMA`, and the application user needs SELECT on the `GS_` tables.
 * **Foreign keys on the `GS_` tables.** Are they declared in Oracle? Table groups are found only from declared primary
   and foreign keys.
+
+## 5. Upgrade to Spring Boot 4.2
+
+The backend moved from Spring Boot 3.2.0 to **Spring Boot 4.2.0** (Java 21 unchanged). The API, the tables, the settings
+and the stored data are unchanged.
+
+| Library | Before | After |
+|---|---|---|
+| Spring Boot | 3.2.0 | 4.2.0 |
+| Spring Framework | 6.1.1 | 7.1.0 |
+| Spring Security | 6.2.0 | 7.2.0 |
+| Hibernate ORM | 6.3.1.Final | 7.4.15.Final |
+| Hibernate Validator | 8.0.1.Final | 9.1.6.Final |
+| Jackson | 2.15.3 (`com.fasterxml.jackson`) | 3.1.8 (`tools.jackson`) |
+| Tomcat | 10.1.16 | 11.0.27 |
+| Oracle JDBC (ojdbc11) | 23.3.0.23.09 | 23.26.4.0.0 |
+| JUnit Jupiter | 5.10.1 | 6.1.3 |
+| Testcontainers | 1.21.4 | 2.0.5 |
+
+What changed in the code:
+
+* `pom.xml`: `spring-boot-starter-web` is now `spring-boot-starter-webmvc`; the test starters
+  `spring-boot-starter-webmvc-test` and `spring-boot-starter-security-test` replace `spring-security-test`; the
+  Testcontainers modules are `testcontainers-oracle-free` and `testcontainers-junit-jupiter`, with the version Spring
+  Boot manages.
+* Jackson 3: imports moved to `tools.jackson.*`, `JsonProcessingException` is `JacksonException`. Jackson 3 sorts
+  properties alphabetically by default; this is turned off (`spring.jackson.mapper.sort-properties-alphabetically: false`
+  and in the module's own mappers), so every JSON keeps its field order. Dates were already written as ISO text.
+* Classes Spring Boot moved: `UserDetailsServiceAutoConfiguration`, `AutoConfigureMockMvc`,
+  `SpringImplicitNamingStrategy` (imports only).
+* `@Valid` on the list of columns of a list is now on the element type (`List<@Valid FormatFieldRequest>`), as
+  Hibernate Validator 9 asks. Same checks.
+* Tests: the Oracle container gets 5 minutes to start (Testcontainers 2 waits 1 minute by default).
+
+**Oracle 19c or later is now needed.** Hibernate 7 supports no version older than 19c (the scripts and the SQL are
+unchanged).
+
+### Proof
+
+* `mvn test`: **23 tests, 0 failures, 0 errors**, on Oracle 23ai Free (Testcontainers).
+* The Spring Boot 3.2 jar and the Spring Boot 4.2 jar were run side by side on the same Oracle schema (the one the
+  frontend comparison filled) and sent the same **188 requests**: sign-in (right, wrong and blank), every GET of every
+  screen, data-version XML files, comparisons with their record pages and records, send history with its 24 file
+  downloads, and error answers (401, 404, 400). **188 of 188 answers are identical** (status, content type, body byte
+  for byte).
+* Taking "Global sanctions" again with the 4.2 jar gave `created: false` on the version the 3.2 jar stored: the data
+  fingerprint is computed the same way, so no new version appears after the upgrade.
+* Already so on 3.2: when one request has several invalid fields, which of them the `400` message names is not fixed
+  (it changes from request to request). The comparison therefore sends requests with one invalid field.
