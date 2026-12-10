@@ -30,7 +30,9 @@ com.bnpp.export
    foreign key points at a table of the group is related to it, level by level. `TableGroupService` checks every table and
    column against the database and keeps the result for 60 seconds. XML names come from the table names.
 2. **Lists** (`FormatTemplateService`): columns picked from the group tables. Each group's key is always on the list.
-   Every version is approved by a List Owner before subscribers receive it.
+   Every version is approved by a List Owner before subscribers receive it. A List Owner only reviews (approve, reject,
+   request changes, and approve a pending endpoint): `SecurityConfig` refuses them every other call with 403, and the
+   frontend shows them only the Approvals screen. Building lists, exports, sends, History and Subscribers are for the List Manager.
    **Filters:** any picked column can keep only some of its values. The choices are the distinct values in the data
    (`GET /api/format-templates/column-values`); the chosen ones are saved with the list version in
    `ver_export_template_filter`. `GroupRecordRepository` turns them into `WHERE` conditions, and for a related table

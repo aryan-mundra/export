@@ -13,7 +13,8 @@ window.FLOWS = (function () {
         del: "ver_export_delivery", audit: "ver_export_audit"
     };
     var OWNER = "Only a List Owner (approver)";
-    var ANY = "Anyone signed in";
+    var ANYONE = "Anyone signed in";
+    var ANY = "A List Manager (a List Owner is refused: they only approve, reject or request changes)";
     var login = "The browser must carry the session cookie from sign-in; without it the answer is 401 “Sign in required” and the page returns to the sign-in screen.";
 
     var list = [
@@ -31,12 +32,12 @@ window.FLOWS = (function () {
               "The page keeps the user in memory and shows the menu that fits the role: a List Manager sees Create a List, Export, History, Subscribers; a List Owner also sees Approvals.",
               "A List Owner lands on Approvals; a List Manager lands on the Dashboard.",
               "Straight away the page asks for the sidebar counts (counts of lists waiting or sent back) and the screen's own data."] },
-        { m: "POST", p: /^\/api\/auth\/logout$/, title: "Sign out", who: ANY,
+        { m: "POST", p: /^\/api\/auth\/logout$/, title: "Sign out", who: ANYONE,
           what: "Ends the session.",
           steps: ["Clears who is signed in for this request.", "Destroys the server session, so the cookie no longer works."],
           db: [],
           next: ["The page forgets everything it kept (searches, the list being built, the Export tabs) and shows the sign-in screen."] },
-        { m: "GET", p: /^\/api\/auth\/me$/, title: "Who am I?", who: ANY,
+        { m: "GET", p: /^\/api\/auth\/me$/, title: "Who am I?", who: ANYONE,
           what: "Tells the page whether the browser still has a valid session.",
           steps: ["Reads the session cookie.", "If there is a session, answers with the user's name and role.", "If not, answers 401 and the page shows the sign-in screen."],
           db: [],
@@ -92,7 +93,7 @@ window.FLOWS = (function () {
           db: [{ t: T.tpl, a: "R", w: "the page of versions and the total" }, { t: T.field, a: "R", w: "columns of the 25 versions" },
                { t: T.filter, a: "R", w: "filters of the 25 versions" }, { t: T.sub, a: "R", w: "subscribers of those lists" }],
           next: ["The table shows the 25 rows and the pager (“‹ Previous” / “Next ›”). Typing in the search box asks again from the first page after a short pause."] },
-        { m: "GET", p: /^\/api\/format-templates\/waiting$/, title: "Versions waiting for a List Owner", who: ANY + " (the page asks it on Approvals)",
+        { m: "GET", p: /^\/api\/format-templates\/waiting$/, title: "Versions waiting for a List Owner", who: ANYONE + " (the page asks it on Approvals)",
           what: "The cards of the Approvals screen.",
           steps: [
               "Finds the versions whose status is PENDING (waiting for review), oldest first.",
@@ -102,7 +103,7 @@ window.FLOWS = (function () {
                { t: T.filter, a: "R", w: "their filters" }, { t: T.sub, a: "R", w: "subscribers of those lists" }],
           next: ["One card per waiting version, with Request changes / Reject / Approve (a List Owner cannot decide a version they submitted themselves).",
                  "The page asks again every 15 seconds and redraws when something changed (not while a decision box is open)."] },
-        { m: "GET", p: /^\/api\/format-templates\/counts$/, title: "Sidebar counts", who: ANY,
+        { m: "GET", p: /^\/api\/format-templates\/counts$/, title: "Sidebar counts", who: ANYONE,
           what: "The numbers on the Approvals and Create a List menu items.",
           steps: [
               "Counts the versions waiting for review (PENDING).",
@@ -222,7 +223,7 @@ window.FLOWS = (function () {
           db: [{ t: T.sub, a: "R", w: "the page of subscribers and the total" }, { t: T.list, a: "R", w: "list names (also searched)" },
                { t: T.del, a: "R", w: "each subscriber's last delivery" }],
           next: ["The table shows the 25 rows with Edit and Delete, and the pager. Typing in the search box asks again from page 1."] },
-        { m: "GET", p: /^\/api\/subscribers$/, title: "Subscribers (all, or filtered)", who: ANY,
+        { m: "GET", p: /^\/api\/subscribers$/, title: "Subscribers (all, or filtered)", who: "A List Manager; a List Owner only for ?endpointStatus=PENDING (the endpoints waiting for approval)",
           what: "Used by the send page (active subscribers) and by Approvals (endpoints waiting for approval).",
           steps: [
               "Takes every subscriber that matches the optional filters: active only, endpoint status (PENDING or APPROVED), search text.",
