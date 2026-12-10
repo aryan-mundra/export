@@ -1,6 +1,6 @@
 # Code review: Export module
 
-> Written before the module was split into export-backend and export-frontend and moved to Oracle: its mentions of
+> Written before the module was split into the backend (this repository) and the export-frontend repository and moved to Oracle: its mentions of
 > H2, PostgreSQL, the dump import, the demo users and `app.js` describe the code of that time. Finding 3 (demo sign-ins)
 > is closed: nothing creates users any more.
 

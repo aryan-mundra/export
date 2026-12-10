@@ -2,9 +2,9 @@
 
 The single Spring Boot module (which served its own web page) is now:
 
-* **export-backend**: Spring Boot 3.2 / Java 21, REST API under `/api/**` only, Oracle only, no data created at
+* **backend**, staying in the `export` repository: Spring Boot 3.2 / Java 21, REST API under `/api/**` only, Oracle only, no data created at
   start-up;
-* **export-frontend**: Angular 22 (standalone components, hash routing), the same screens as the old page.
+* **frontend**, in a new `export-frontend` repository: Angular 22 (standalone components, hash routing), the same screens as the old page.
 
 ## 1. Backend
 
