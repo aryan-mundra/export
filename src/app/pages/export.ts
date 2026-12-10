@@ -92,6 +92,16 @@ export class Export extends Screen implements OnInit {
         return this.api.href(`/api/data-versions/${versionId}/xml`);
     }
 
+    csvHref(versionId: any): string {
+        return this.api.href(`/api/data-versions/${versionId}/csv`);
+    }
+
+    /** One file per chosen subscriber and format (a subscriber with XML and CSV receives two). */
+    fileCount(send: any): number {
+        return send.rows.filter((row: any) => send.chosen.has(row.id))
+            .reduce((total: number, row: any) => total + Math.max(1, ownFormats(row.formatType).length), 0);
+    }
+
     groupCounts(version: any): string {
         return Object.entries(version.groups || {}).map(([group, count]) => group + " " + this.num(count)).join(" · ");
     }

@@ -31,7 +31,7 @@ export const STATUS_INFO: Record<string, [string, string]> = {
 
 export const SUBSCRIBER_SCOPES = ["ALL", "SANCTIONS", "WORLDCHECK", "PFA"];
 export const SUBSCRIBER_MODES = ["FULL", "DELTA"];
-export const SUBSCRIBER_NOTE = "Format, mode, scope, business line and region are recorded for each subscriber. Today every subscriber receives the whole list, every record of every group, as an XML file.";
+export const SUBSCRIBER_NOTE = "Format, mode, scope, business line and region are recorded for each subscriber. Today every subscriber receives the whole list, every record of every group, as XML, CSV, or both.";
 
 /** A subscriber's formats, one or more, such as XML or CSV,XML. */
 export function ownFormats(value: unknown): string[] {

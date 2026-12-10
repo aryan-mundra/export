@@ -93,7 +93,7 @@
         <td>{{ template.active ? ((template.usedBy || []).join(", ") || "—") : "" }}</td>
         <td>{{ headersText(template) }}</td>
         <td>@if (filtersText(template)) {{{ filtersText(template) }}} @else {<span class="muted">—</span>}</td>
-        <td><a class="btn-ghost btn-small" [href]="xmlHref(template)" download title="The list's current data, every group, as XML">XML</a></td>
+        <td><a class="btn-ghost btn-small" [href]="xmlHref(template)" download title="The list's current data, every group, as XML">XML</a> <a class="btn-ghost btn-small" [href]="csvHref(template)" download title="The list's current data as a ZIP of CSV files: one per group and per related table">CSV</a></td>
     </tr>}</tbody>
             </table>
             @if (!tablePage.templates.length) {<div class="empty">{{ listSearch ? "No list matches." : "No lists yet." }}</div>}

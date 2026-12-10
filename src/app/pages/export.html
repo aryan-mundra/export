@@ -4,13 +4,13 @@
                 <span class="ver-chip big">v{{ d.version.number }}</span>
                 <span>{{ num(d.version.records) }} records · {{ groupCounts(d.version) }} · created {{ when(d.version.createdAt) }}</span>
             </div>
-            <div class="xp-download"><span>Download</span><a class="btn-ghost btn-small" [href]="xmlHref(d.version.id)" download>XML</a></div>
+            <div class="xp-download"><span>Download</span><a class="btn-ghost btn-small" [href]="xmlHref(d.version.id)" download>XML</a><a class="btn-ghost btn-small" [href]="csvHref(d.version.id)" download title="A ZIP with one CSV file per group and per related table">CSV</a></div>
             @if (d.send; as send) {@if (send.loading) {<div class="empty">Loading subscribers…</div>} @else if (send.error) {<div class="banner banner-error">{{ send.error }}</div>} @else {<div class="xp-send">
             <div class="xp-send-head">
                 <strong>Send to subscribers</strong>
                 <span class="muted">{{ num(send.chosen.size) }} of {{ num(send.rows.length) }} selected</span>
             </div>
-            <p class="xp-format-note">Each subscriber receives the whole version as one XML file. {{ formatNote }}.</p>
+            <p class="xp-format-note">Each subscriber receives the whole version as one file per format (XML, CSV as a ZIP). {{ formatNote }}.</p>
             <div class="xp-quick">
                 <button type="button" class="btn-ghost btn-small" [class.on]="send.rows.length && send.chosen.size === send.rows.length" data-xp-sub-all="all" (click)="chooseAll(send, 'all')">Select all ({{ num(send.rows.length) }})</button>
                 <button type="button" class="btn-ghost btn-small" data-xp-sub-all="list" [disabled]="!onList(send).length" (click)="chooseAll(send, 'list')">Only this list's ({{ num(onList(send).length) }})</button>
@@ -30,7 +30,7 @@
             @if (pages(send) > 1) {<div class="pager"><span class="muted">Page {{ send.page + 1 }} of {{ pages(send) }} · {{ num(matching(send).length) }} subscribers</span>
                 <button type="button" class="btn-ghost btn-small" data-xp-sub-page="-1" [disabled]="send.page === 0" (click)="send.page = send.page - 1">‹</button>
                 <button type="button" class="btn-ghost btn-small" data-xp-sub-page="1" [disabled]="send.page + 1 >= pages(send)" (click)="send.page = send.page + 1">›</button></div>}
-            @if (send.chosen.size) {<div class="muted xp-send-summary">{{ num(send.chosen.size) }} XML file{{ send.chosen.size === 1 ? "" : "s" }} of {{ num(d.version.records) }} records</div>}
+            @if (send.chosen.size) {<div class="muted xp-send-summary">{{ num(fileCount(send)) }} file{{ fileCount(send) === 1 ? "" : "s" }} of {{ num(d.version.records) }} records</div>}
             <div class="modal-actions">
                 <button type="button" class="btn-ghost" data-xp-close (click)="closeDialog()">{{ d.kind === "previous" ? "Back to versions" : "Back to lists" }}</button>
                 <button type="button" class="btn-primary" data-xp-confirm [disabled]="!(send.chosen.size && !send.busy)" (click)="confirmSend()">{{ send.busy ? "Sending…" : "Send v" + d.version.number + " to " + num(send.chosen.size) + " subscriber" + (send.chosen.size === 1 ? "" : "s") }}</button>
@@ -49,6 +49,7 @@
             <td>{{ groupCounts(version) }}</td>
             <td class="actions">
                 <a class="btn-ghost btn-small" [href]="xmlHref(version.id)" download>XML</a>
+                <a class="btn-ghost btn-small" [href]="csvHref(version.id)" download title="A ZIP with one CSV file per group and per related table">CSV</a>
                 <button type="button" class="btn-primary btn-small" [attr.data-xp-send]="version.id" (click)="openSendVersion(version.id)">Send</button>
             </td>
         </tr>} @empty {<tr><td colspan="4" class="muted">No data version yet. Use Export Latest to take one.</td></tr>}</tbody>

@@ -506,6 +506,10 @@ export class Templates extends Screen implements OnInit {
         return this.api.href(`/api/format-templates/${template.id}/xml`);
     }
 
+    csvHref(template: any): string {
+        return this.api.href(`/api/format-templates/${template.id}/csv`);
+    }
+
     history(familyId: any): HistoryEvent[] {
         return historyEvents(this.state.listVersions, familyId);
     }
