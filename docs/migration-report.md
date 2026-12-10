@@ -186,3 +186,25 @@ unchanged).
   fingerprint is computed the same way, so no new version appears after the upgrade.
 * Already so on 3.2: when one request has several invalid fields, which of them the `400` message names is not fixed
   (it changes from request to request). The comparison therefore sends requests with one invalid field.
+
+## 6. Angular 22, latest patch
+
+The frontend was already on Angular 22 (22.3.0). It is now on the latest Angular 22 release, with the backend on
+Spring Boot 4.2:
+
+| Package | Before | After |
+|---|---|---|
+| `@angular/core`, `common`, `compiler`, `compiler-cli`, `platform-browser`, `router` | 22.3.0 | 22.3.3 |
+| `@angular/cli`, `@angular/build` | 22.3.0 | 22.3.1 (latest) |
+| zone.js | 0.16.3 | 0.16.4 |
+| TypeScript | 6.0.3 | 6.0.3 (Angular 22.3 accepts 6.0 only) |
+
+No code change was needed.
+
+### Proof (Angular 22.3.3 with the Spring Boot 4.2 backend)
+
+* `npm run build`: no error, no warning.
+* `npm run e2e`: **8 of 8** tests pass.
+* Comparison with the old page (same steps as in section 2): **49 of 56** screenshot pairs identical, the largest
+  difference 0.005% of the pixels (font anti-aliasing); the same two phone scroll positions as before differ;
+  **28 of 28** screens identical in text, elements, attributes and form state.
