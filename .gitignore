@@ -46,3 +46,6 @@ Thumbs.db
 # Playwright
 /test-results
 /playwright-report
+/tools/compare-with-old-page/node_modules
+/tools/compare-with-old-page/shots
+/tools/compare-with-old-page/texts

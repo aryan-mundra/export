@@ -50,8 +50,7 @@
               }
             ],
             "styles": [
-              "src/app.css",
-              "src/frame.css"
+              "src/app.css"
             ],
             "polyfills": [
               "zone.js"

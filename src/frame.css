@@ -1,6 +1,0 @@
-/*
- * The old page drew a screen by replacing the whole of #main, so the browser never moved the scroll position to keep an
- * element in place ("scroll anchoring"). Angular updates the elements in place, so anchoring is turned off to keep the
- * page where the old page kept it. app.css is the old stylesheet, unchanged; this is the only rule added.
- */
-html, body, main { overflow-anchor: none; }
