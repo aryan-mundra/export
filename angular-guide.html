@@ -163,6 +163,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:60px}
 <tr><td><code>poll.ts</code> — <code>Poll</code></td><td>Calls a refresh function again after a delay. Dashboard and History refresh every 2 s while a send is running, otherwise every 15 s. <code>stop()</code> is called when you leave a screen.</td><td>A <code>@Scheduled</code> task, but in the browser</td></tr>
 <tr><td><code>toast.ts</code> — <code>Toast</code></td><td>The green or red message at the bottom (<code>toast.show("Saved", "ok")</code>), optionally with an Undo-style button.</td><td>—</td></tr>
 <tr><td><code>layers.ts</code> — <code>Layers</code></td><td>Opens and closes dialogs (<code>modal</code>) and the column-filter list (<code>overlay</code>). A screen hands over a template of its own, so the dialog sees that screen's data.</td><td>—</td></tr>
+<tr><td><code>list-choices.ts</code> — <code>ListChoices</code></td><td>Loads the first 50 lists for a menu and re-queries as the user types in the “Find a list” box, so no screen loads every list.</td></tr>
 <tr><td><code>badges.ts</code> — <code>Badges</code></td><td>The counters in the sidebar, refreshed from <code>GET /api/format-templates/counts</code>.</td><td>—</td></tr>
 <tr><td><code>frame.ts</code> — <code>Frame</code></td><td>Replays the fade-in animation of <code>#main</code> each time a screen finishes loading.</td><td>—</td></tr>
 <tr><td><code>reuse.ts</code> — <code>FreshScreens</code></td><td>Tells the router "never reuse a screen": opening a screen always loads it again, even if it is already open.</td><td>—</td></tr>
@@ -212,7 +213,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:60px}
 
 <h3>Create a list (List screen)</h3>
 <ol class="steps">
-<li>Opens: loads <code>GET /api/lists</code>, <code>GET /api/format-templates/tables</code> and the table of versions (<code>/api/format-templates/page</code>).</li>
+<li>Opens: loads <code>GET /api/lists?limit=50</code> (the “Find a list” box asks again with <code>q=</code>), <code>GET /api/format-templates/tables</code> and the table of versions (<code>/api/format-templates/page</code>).</li>
 <li>The user picks tables and columns. Every change updates <code>state.templateDraft</code>. After each change <code>POST /api/format-templates/preview</code> returns the first rows of each group.</li>
 <li>A click on a column header opens the Excel-like filter menu. The values come from <code>GET /api/format-templates/column-values</code>.</li>
 <li><strong>Save</strong> → <code>POST /api/format-templates</code>. The backend creates a version waiting for approval. The page shows a toast.</li>
@@ -222,7 +223,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:60px}
 <h3>Send a data version (Export screen)</h3>
 <ol class="steps">
 <li><strong>Export Latest</strong>: the user picks a list. <code>POST /api/data-versions?familyId=…</code> takes a snapshot of the source data now (or returns the newest version if nothing changed).</li>
-<li>The send page opens. It loads <code>GET /api/subscribers/formats</code> and <code>GET /api/subscribers?active=true</code>. The subscribers on this list are ticked. Each row shows its format badges (XML, CSV).</li>
+<li>The send page opens. It loads <code>GET /api/subscribers/formats</code> and <code>GET /api/subscribers/page?active=true&amp;familyId=…</code> (10 per page; “Select all” uses <code>GET /api/subscribers/ids</code>). The subscribers on this list are ticked. Each row shows its format badges (XML, CSV).</li>
 <li>The user presses <strong>Send</strong>. The page first calls <code>POST /api/data-versions/{id}/send/review</code>, which returns a <code>reviewToken</code>. It then calls <code>POST /api/data-versions/{id}/send</code> with the chosen subscriber ids and that token. A stale token gives 409.</li>
 <li>The backend creates the job and sends the files in the background. The page shows a banner and a link to History.</li>
 <li>Download links on this page: <code>/api/data-versions/{id}/xml</code> and <code>/csv</code>. They are plain <code>&lt;a href&gt;</code> links, so the browser downloads the file directly with the session cookie.</li>
@@ -240,7 +241,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:60px}
 
 <div class="card"><h3 style="margin-top:0">Approvals.&nbsp;<span class="tag">#/approvals</span> <span class="tag">List Owner only</span> <span class="tag">the owner's only screen</span></h3>
 <p>Lists waiting for review, and new delivery endpoints waiting for approval. The owner approves, rejects or requests changes (sending back needs a comment). A user cannot approve a version they submitted.</p>
-<p><strong>API:</strong> <code>GET /api/format-templates/waiting</code>, <code>GET /api/subscribers?endpointStatus=PENDING</code>, <code>POST /api/format-templates/{id}/approve | reject | request-changes</code>, <code>POST /api/subscribers/{id}/approve-endpoint</code>.</p></div>
+<p><strong>API:</strong> <code>GET /api/format-templates/waiting</code>, <code>GET /api/subscribers/page?endpointStatus=PENDING</code>, <code>POST /api/format-templates/{id}/approve | reject | request-changes</code>, <code>POST /api/subscribers/{id}/approve-endpoint</code>.</p></div>
 
 <div class="card"><h3 style="margin-top:0">List (file <code>templates</code>).&nbsp;<span class="tag">#/templates</span></h3>
 <p>Two parts. Top: the <strong>builder</strong> (choose columns from table groups, rename headers, reorder, filter values, preview each group, save for approval). Bottom: <strong>all versions</strong> of all lists, 25 a page, searchable, with status pill, an <strong>XML</strong> and a <strong>CSV</strong> download link, and a history of each version. The biggest file in the repo.</p>
