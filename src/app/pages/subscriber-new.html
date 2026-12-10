@@ -1,0 +1,24 @@
+@if (error) {<div class="banner banner-error">{{ error }}</div>} @else if (!loaded) {<div class="loading">Loading…</div>} @else {
+        <div class="page-head"><div class="page-title"><p class="kicker">Recipients</p><h1>Add subscriber</h1><p class="lede">Choose the formats, the list, and where the file is delivered.</p></div><a class="btn-ghost" href="#/subscribers">Back to subscribers</a></div>
+        <section class="export-card subscriber-card">
+            <form id="add-form" class="subscriber-form" (submit)="add($event)">
+                <div class="subscriber-grid">
+                    <label class="span-2">Subscriber name<input name="name" placeholder="Subscriber name" required autofocus></label>
+                    <div class="field">
+                        <span class="field-label">Formats</span>
+                        <span class="add-formats" role="group" aria-label="Formats">@for (format of formatChoices(); track format) {<label [class]="'xp-fmt fmt-' + format + ($first ? ' on' : '')"><input type="checkbox" name="formatType" [value]="format" [checked]="$first" (change)="toggleFormat($event)"> {{ format }}</label>}</span>
+                    </div>
+                    <label>List<select name="templateId" required>@if (!families.length) {<option value="">No list yet</option>} @else {<option value="" selected>Choose a list…</option>@for (family of families; track family.id) {<option [value]="family.id" [disabled]="!family.inUse">{{ family.name }}{{ notApprovedText(family) }}</option>}}</select></label>
+                    <label>Scope<select name="scope">@for (value of scopes; track value) {<option [selected]="value === 'ALL'">{{ value }}</option>}</select></label>
+                    <label>Mode<select name="exportMode">@for (value of modes; track value) {<option [selected]="value === 'FULL'">{{ value }}</option>}</select></label>
+                    <label>Business line<input name="businessLine" placeholder="Business line"></label>
+                    <label>Region<input name="region" placeholder="Region"></label>
+                    <label class="span-2">Delivery endpoint<input name="cftEndpoint" placeholder="Delivery endpoint"></label>
+                    <p class="muted span-2" style="margin:0">{{ note }}</p>
+                </div>
+                <div class="modal-actions">
+                    <a class="btn-ghost" href="#/subscribers">Cancel</a>
+                    <button class="btn-primary" type="submit">Add subscriber</button>
+                </div>
+            </form>
+        </section>}

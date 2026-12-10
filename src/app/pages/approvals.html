@@ -1,0 +1,34 @@
+@if (error) {<div class="banner banner-error">{{ error }}</div>} @else if (!loaded) {<div class="loading">Loading…</div>} @else if (!approver) {<div class="page-head"><div class="page-title"><p class="kicker">Review</p><h1>Approvals</h1><p class="lede">Only a List Owner can open this page.</p></div></div><section class="panel"><div class="empty">Only a List Owner can open this page.</div></section>} @else {
+        <div class="page-head"><div class="page-title"><p class="kicker">Review</p><h1>Approvals</h1><p class="lede">Lists waiting for your approval.</p></div></div>
+        @if (waitingEndpoints.length) {<section class="table-card"><h2>New delivery endpoints</h2><table>
+        <thead><tr><th>Subscriber</th><th>Endpoint</th><th></th></tr></thead>
+        <tbody>@for (subscriber of waitingEndpoints; track subscriber.id) {<tr>
+        <td>{{ subscriber.name }}</td>
+        <td>{{ subscriber.cftEndpoint || "" }}</td>
+        <td><button class="btn-primary" type="button" [attr.data-endpoint]="subscriber.id" (click)="approveEndpoint(subscriber)">Approve endpoint</button></td>
+    </tr>}</tbody>
+    </table></section>}
+        @if (pending.length) {<div class="approval-list">@for (template of pending; track template.id) {<article class="approval-card">
+            <div class="approval-head">
+                <div>
+                    <h2>{{ template.name }} · version {{ template.versionNumber }}</h2>
+                    <p class="muted">Created by <strong>{{ template.createdByName || template.createdBy }}</strong> · {{ when(template.createdAt) }}</p>
+                </div>
+                <div class="approval-actions">@if (own(template)) {<span class="muted">You submitted this; another List Owner must review it.</span>} @else {<button class="btn-ghost" type="button" data-decide="request-changes" [attr.data-id]="template.id" (click)="openDecision('request-changes', template)">Request changes</button>
+               <button class="btn-delete" type="button" data-decide="reject" [attr.data-id]="template.id" (click)="openDecision('reject', template)">Reject</button>
+               <button class="btn-primary" type="button" data-decide="approve" [attr.data-id]="template.id" (click)="decide('approve', template.id, null, $any($event.currentTarget))">Approve</button>}</div>
+            </div>
+            @if (returned(template); as previous) {<p class="approval-note">Resubmitted after you asked: “{{ previous.reviewComment || "" }}”</p>}
+            <ul class="approval-tables">@for (entry of tablesOf(template); track entry.table) {<li><strong>{{ entry.table }}</strong>: {{ columnsText(entry.fields) }}</li>}</ul>
+        </article>}</div>} @else {<section class="panel"><div class="empty">No lists are waiting for approval.</div></section>}}
+<ng-template #decisionDialog>@if (decision; as copy) {
+        <div class="modal-back" data-modal-close (click)="closeDecision($event)">
+            <form class="modal decision-modal" id="decision-form" [attr.data-action]="copy.action" [attr.data-id]="copy.template.id" (submit)="submitDecision($event)">
+                <h2>{{ copy.title }}</h2>
+                <label>{{ copy.label }}<textarea name="comment" rows="4" maxlength="2000" required minlength="10" placeholder="At least 10 characters. The List Manager will see this." (input)="onComment($any($event.target).value)"></textarea></label>
+                <div class="modal-actions">
+                    <button type="button" class="btn-ghost" data-modal-close (click)="closeDecision()">Cancel</button>
+                    <button type="submit" [class]="copy.tone" [disabled]="!commentOk">{{ copy.confirm }}</button>
+                </div>
+            </form>
+        </div>}</ng-template>

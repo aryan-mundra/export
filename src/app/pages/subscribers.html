@@ -1,0 +1,49 @@
+@if (error) {<div class="banner banner-error">{{ error }}</div>} @else if (!loaded) {<div class="loading">Loading…</div>} @else {
+        <div class="page-head"><div class="page-title"><p class="kicker">Recipients</p><h1>Subscribers</h1><p class="lede">Who receives a file, in which formats, and where it is delivered.</p></div><div class="page-tools">
+            <input class="search" data-search="subscribers" placeholder="Search subscribers..." [value]="search" (input)="onSearch($any($event.target).value)">
+            <a class="btn-primary" href="#/subscribers/new">Add subscriber</a>
+        </div></div>
+        <section class="table-card">
+            <table>
+                <thead><tr><th>ID</th><th>Name</th><th>Format</th><th>Mode</th><th>Scope</th><th>Business line</th><th>Region</th><th>Delivery</th><th>List</th><th>Last file</th><th>Active</th><th></th></tr></thead>
+                <tbody>@for (subscriber of subscribers; track subscriber.id) {<tr>
+        <td>{{ subscriber.id }}</td>
+        <td>{{ subscriber.name }}</td>
+        <td><span class="fmt-cell">@for (format of ownFormats(subscriber.formatType); track $index) {<span [class]="'fmt-' + format">{{ format }}</span>}</span></td>
+        <td>{{ subscriber.exportMode }}</td>
+        <td>{{ subscriber.scope }}</td>
+        <td>{{ subscriber.businessLine || "—" }}</td>
+        <td>{{ subscriber.region || "—" }}</td>
+        <td>{{ subscriber.cftEndpoint || "—" }}</td>
+        <td>@if (subscriber.templateName) {{{ subscriber.templateName }}} @else {<span class="error-text">None</span>}</td>
+        <td>@if (subscriber.lastFileName) {<a class="file-link" [href]="lastFileHref(subscriber)" [attr.download]="subscriber.lastFileName">{{ subscriber.lastFileName }}</a>} @else {—}</td>
+        <td><span [class]="'pill ' + (subscriber.active ? 'pill-on' : 'pill-off')">{{ subscriber.endpointStatus === "PENDING" ? "Endpoint pending" : subscriber.active ? "Active" : "Inactive" }}</span></td>
+        <td class="actions">
+            <button class="btn-edit" type="button" [attr.data-edit]="subscriber.id" (click)="edit(subscriber)">Edit</button>
+            <button class="btn-delete" type="button" [attr.data-delete]="subscriber.id" (click)="remove(subscriber)">Delete</button>
+        </td>
+    </tr>}</tbody>
+            </table>
+            @if (!subscribers.length) {<div class="empty">No subscribers found.</div>}
+        </section>}
+<ng-template #editDialog>@if (editing; as subscriber) {
+        <div class="modal-back" id="modal-back" (click)="closeEdit($event)">
+            <form class="modal" id="edit-form" (submit)="save($event)">
+                <h2>Edit subscriber</h2>
+                <input type="hidden" name="id" [value]="subscriber.id">
+                <label>Name<input name="name" [value]="subscriber.name" required></label>
+                <label>Usual formats<span class="add-formats" role="group" aria-label="Formats">@for (format of formatChoices(); track format) {<label [class]="'xp-fmt fmt-' + format + (ticked(subscriber.formatType, format) ? ' on' : '')"><input type="checkbox" name="formatType" [value]="format" [checked]="ticked(subscriber.formatType, format)" (change)="toggleFormat($event)"> {{ format }}</label>}</span></label>
+                <label>List<select name="templateId" required>@if (!families.length) {<option value="">No list yet</option>} @else {<option value="" [selected]="!subscriber.templateFamilyId">Choose a list…</option>@for (family of families; track family.id) {<option [value]="family.id" [selected]="'' + family.id === '' + subscriber.templateFamilyId" [disabled]="!family.inUse">{{ family.name }}{{ notApprovedText(family) }}</option>}}</select></label>
+                <label>Scope<select name="scope">@for (value of scopes; track value) {<option [selected]="value === subscriber.scope">{{ value }}</option>}</select></label>
+                <label>Mode<select name="exportMode">@for (value of modes; track value) {<option [selected]="value === subscriber.exportMode">{{ value }}</option>}</select></label>
+                <label>Business line<input name="businessLine" [value]="subscriber.businessLine || ''"></label>
+                <label>Region<input name="region" [value]="subscriber.region || ''"></label>
+                <label>Delivery endpoint<input name="cftEndpoint" [value]="subscriber.cftEndpoint || ''"></label>
+                <label class="check"><input type="checkbox" name="active" [checked]="subscriber.active"> Active</label>
+                <p class="muted small-note">{{ note }}</p>
+                <div class="modal-actions">
+                    <button class="btn-ghost" id="edit-cancel" type="button" (click)="closeEdit()">Cancel</button>
+                    <button class="btn-primary" type="submit">Save</button>
+                </div>
+            </form>
+        </div>}</ng-template>

@@ -1,0 +1,18 @@
+@if (error) {<div class="banner banner-error">{{ error }}</div>} @else if (!loaded) {<div class="loading">Loading…</div>} @else {
+        <div class="page-head"><div class="page-title"><p class="kicker">Overview</p><h1>Dashboard</h1><p class="lede">Files still to deliver, and what is running.</p></div></div>
+        <section class="stats">
+            <article class="stat red"><div class="stat-label">Not delivered</div><div class="stat-value">{{ num(data.undeliveredFiles) }}</div></article>
+            <article class="stat orange"><div class="stat-label">In progress</div><div class="stat-value">{{ num(data.inProgressJobs) }}</div></article>
+            <article class="stat green"><div class="stat-label">Active subscribers</div><div class="stat-value">{{ num(data.activeSubscribers) }}</div></article>
+            <article class="stat green"><div class="stat-label">Successful sends</div><div class="stat-value">{{ num(data.successfulJobs) }}</div></article>
+        </section>
+        <section class="panel">
+            <h2>Recent activity</h2>
+            @if ((data.recentJobs || []).length) {<div class="activity-head"><span>List</span><span>Status</span><span>Records</span><span>Sent by</span><span>When</span></div>@for (job of data.recentJobs; track job.id) {<button class="activity-row" [attr.data-history]="job.id" type="button" (click)="openSend(job.id)">
+        <span><strong>{{ job.listName || "" }}</strong><br><span class="muted">data version {{ job.dataVersionNumber }} · {{ num(job.totalSubscribers) }} subscriber(s)</span></span>
+        <span [class]="badgeClass(job.status)">{{ label(job.status) }}</span>
+        <span>{{ num(job.totalRecords) }} records</span>
+        <span class="muted">{{ job.triggeredBy || "" }}</span>
+        <span class="muted">{{ when(job.createdAt) }}</span>
+    </button>}} @else {<div class="empty">Nothing sent yet</div>}
+        </section>}

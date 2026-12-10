@@ -1,0 +1,107 @@
+@if (error) {<div class="banner banner-error">{{ error }}</div>} @else if (!loaded) {<div class="loading">Loading…</div>} @else {
+        <div class="page-head"><div class="page-title"><p class="kicker">Formats</p><h1>Create a List</h1><p class="lede">Pick columns from the table groups (Person, Entity…). Each group's key is always included; its related tables are joined by the foreign keys declared in the database.</p></div></div>
+        <section class="export-card template-card">
+            <h2>@if (current; as family) {Edit {{ family.name }}} @else {New list}</h2>
+            <p class="muted">@if (current; as family) {Saving creates version {{ family.latest.versionNumber + 1 }} for approval. Its subscribers keep the version in use until a List Owner accepts it.} @else {Saving sends version 1 for approval. Once approved, subscribers can receive it.}</p>
+            @if (current; as family) {@if (family.latest.status === "PENDING") {<div class="banner">Version {{ family.latest.versionNumber }} of {{ family.name }} is waiting for approval. @if (family.inUse) {Its subscribers keep version {{ family.inUse.versionNumber }} until it is approved.} @else {Subscribers can choose it once it is approved.} Saving again replaces it in the List Owner's queue.</div>} @else if (family.latest.status === "CHANGES_REQUESTED") {<div class="review-callout warn"><strong>{{ family.latest.reviewedByName || "A List Owner" }} asked for changes to version {{ family.latest.versionNumber }}:</strong> “{{ family.latest.reviewComment || "" }}”<br>The editor below holds version {{ family.latest.versionNumber }}. Make the changes and save to resubmit it as version {{ family.latest.versionNumber + 1 }}.</div>} @else if (family.latest.status === "REJECTED") {<div class="review-callout bad"><strong>Version {{ family.latest.versionNumber }} was rejected</strong> by {{ family.latest.reviewedByName || "a List Owner" }}: “{{ family.latest.reviewComment || "" }}”<br>@if (family.inUse) {Version {{ family.inUse.versionNumber }} stays in use.} Saving starts a new version for approval.</div>}}
+            <form id="template-form" (submit)="save($event)">
+                <div class="add-form" style="padding:12px 0;border:0">
+                    <select id="template-pick" aria-label="List" (change)="pickList($any($event.target).value)">
+                        <option value="" [selected]="!current">＋ New list</option>
+                        @for (family of families; track family.id) {<option [value]="family.id" [selected]="current && current.id === family.id">{{ family.name }}</option>}
+                    </select>
+                    <input name="name" [value]="draft.name" placeholder="List name" required [readOnly]="!!current" aria-label="List name" (input)="draft.name = $any($event.target).value">
+                </div>
+                <div class="stepper" role="tablist" aria-label="List steps">
+        <button type="button" role="tab" class="step" [class.active]="!onPreview" [attr.aria-selected]="onPreview ? 'false' : 'true'" data-step="columns" (click)="step('columns')">
+            <span class="step-no">1</span><span><strong>Columns</strong><small>{{ num(draft.fields.length) }} picked</small></span>
+        </button>
+        <span class="step-line" aria-hidden="true"></span>
+        <button type="button" role="tab" class="step" [class.active]="onPreview" [attr.aria-selected]="onPreview ? 'true' : 'false'" data-step="data" [disabled]="!draft.fields.length" (click)="step('data')">
+            <span class="step-no">2</span><span><strong>Preview per group</strong><small>{{ num(groupsOf().size) }} group(s)</small></span>
+        </button>
+    </div>
+                @if (onPreview) {<div id="group-preview">@if (!preview || (preview.loading && !preview.groups.length)) {<div class="queue-empty">Loading the preview of each group…</div>} @else if (preview.error) {<div class="banner banner-error">{{ preview.error }}</div>} @else if (!preview.groups.length) {<div class="empty">Pick columns of a group to preview it.</div>} @else {@if (!activeFilters.length) {<p class="muted filter-hint">Click ▾ on a column header to keep only some of its values.</p>} @else {<div class="filter-bar"><span class="muted">Filters:</span>@for (item of activeFilters; track item.index) {<span class="filter-chip" [title]="item.field.sourceTable + '.' + item.field.sourceColumn"><b>{{ item.field.headerName || item.field.sourceColumn }}</b> = {{ chipText(item.field) }}<button type="button" [attr.data-filter-remove]="item.index" aria-label="Remove filter" (click)="removeFilter(item.index)">×</button></span>}
+        <button type="button" class="btn-ghost btn-small" data-filter-remove="all" (click)="removeFilter('all')">Clear all filters</button></div>}@for (group of preview.groups; track $index; let index = $index) {<section class="group-preview">
+            <div class="group-preview-head">
+                <h3>Preview {{ index + 1 }}: {{ group.group }}</h3>
+                <span class="muted">{{ num(group.total) }} record{{ group.total === 1 ? "" : "s" }} in {{ group.rootTable }}{{ group.total > group.rows.length ? " · first " + num(group.rows.length) + " shown" : "" }}</span>
+            </div>
+            <div class="table-scroll"><table>
+                <thead><tr><th title="The group's key">{{ group.keyColumn }} <span class="key-tag">key</span>@let keyAt = draftIndexOf(group.rootTable, group.keyColumn);@if (keyAt >= 0) {<ng-container *ngTemplateOutlet="arrow; context: { $implicit: keyAt }"></ng-container>}</th>@for (column of group.columns; track $index) {<th [title]="columnTitle(column)">{{ column.header }}@if (!column.root) { <span class="muted">· {{ column.table }}</span>}@let at = draftIndexOf(column.table, column.column);@if (at >= 0) {<ng-container *ngTemplateOutlet="arrow; context: { $implicit: at }"></ng-container>}</th>}</tr></thead>
+                <tbody>@for (row of group.rows; track $index) {<tr><td><strong>{{ row.key }}</strong></td>@for (value of row.values; track $index) {<td>@if (value) {{{ value }}} @else {<span class="muted">—</span>}</td>}</tr>} @empty {<tr><td [attr.colspan]="group.columns.length + 1" class="muted">No records.</td></tr>}</tbody>
+            </table></div>
+        </section>}}</div>} @else {
+                @if (sourcesError) {<div class="banner banner-error">{{ sourcesError }}.</div>} @else {<div class="picker">
+        <div class="picker-tables">
+            <div class="field-label">Table groups · {{ groups.length }} group{{ groups.length === 1 ? "" : "s" }}</div>
+            <input class="table-filter" data-table-filter placeholder="Filter tables" [value]="state.tableFilter" (input)="onTableFilter($any($event.target).value)" (keydown)="onTableFilterKey($event)">
+            <div class="table-list">@for (group of groups; track group.name) {<div class="table-group">
+            <div class="table-group-label"><strong>{{ group.name }}</strong> <span class="muted">· {{ group.tables.length }} table{{ group.tables.length === 1 ? "" : "s" }} · key <code>{{ group.root ? group.root.groupKey : "" }}</code></span></div>
+            @for (source of group.tables; track source.table) {<button type="button" class="table-option" [class.root]="source.root" [class.related]="!source.root" [class.active]="tableKey(source.table) === state.activeTable" [attr.data-pick-table]="tableKey(source.table)" [attr.data-table-name]="(group.name + ' ' + source.table).toLowerCase()" [hidden]="tableHidden(group.name, source)" (click)="pickTable(tableKey(source.table))">
+                <span class="table-name">{{ source.table }}</span>
+                @if (pickedCount(source, picked); as count) {<span class="table-count">{{ count }}</span>}
+            </button>}
+        </div>} @empty {<p class="muted">No table group found. A group is a table with a one-column primary key and no foreign key, plus the tables whose foreign key points at it.</p>}</div>
+        </div>
+        <div class="picker-columns">@if (active; as active) {<div class="columns-head">
+            <div>
+                <h3>{{ active.table }} <span class="group-tag">{{ active.group }}</span></h3>
+                <p class="muted">@if (active.root) {Root table of {{ active.group }}: one record per row. Its key <code>{{ active.groupKey }}</code> identifies each record and is always on the list.} @else {Joined to {{ active.group }} where <code>{{ active.keyColumn }}</code> = <code>{{ active.joinsTo }}</code>.}</p>
+            </div>
+            <button type="button" class="btn-ghost" [attr.data-pick-all]="allPicked(active, picked) ? 'none' : 'all'" (click)="pickAll(!allPicked(active, picked))">{{ allPicked(active, picked) ? "Clear all" : "Select all" }}</button>
+        </div><div class="column-list">@for (column of active.columns; track column.name) {<label class="column-option" [class.locked]="locked(active, column)" [attr.title]="locked(active, column) ? 'The group\'s key: always on the list while the group is used' : null">
+                <input type="checkbox" [attr.data-pick-column]="column.name" [checked]="isPicked(active, column, picked)" [disabled]="locked(active, column)" (change)="onColumnBox($event, column.name)">
+                <span class="column-name">{{ column.name }}@if (locked(active, column)) { <span class="key-tag">key</span>}</span>
+                <span class="column-type">{{ column.type || "" }}</span>
+            </label>} @empty {<div class="empty">This table has no columns.</div>}</div>} @else {<div class="empty">Choose a table of a group.</div>}</div>
+    </div>}
+                <div class="field-label">Export columns · {{ draft.fields.length }} · in file order</div>
+                <p class="muted hint">Each column keeps its own name in the file unless you type a new one.</p>
+                <div class="field-list">@for (field of draft.fields; track field; let index = $index, last = $last) {<div class="field-row export-col" [class.key-col]="isGroupKey(field)">
+            <span class="col-order">{{ index + 1 }}</span>
+            <span class="col-source" [title]="field.sourceTable + '.' + field.sourceColumn">@if (groupOfField(field); as group) {<span class="group-tag">{{ group }}</span>}<span class="col-table">{{ field.sourceTable }}</span><strong>{{ field.sourceColumn }}</strong></span>
+            <span class="muted">→</span>
+            <input [attr.data-draft-header]="index" [value]="field.headerName" [placeholder]="field.sourceColumn" [attr.aria-label]="'Export name for ' + field.sourceColumn" (input)="onHeader(field, $any($event.target).value)">
+            <button class="btn-ghost btn-small" type="button" [attr.data-reset-header]="index" [disabled]="field.headerName === field.sourceColumn" title="Use the column name as the export name" (click)="resetHeader(field)">Keep original</button>
+            <button class="btn-ghost btn-icon" type="button" [attr.data-move]="index + ':-1'" [disabled]="index === 0" aria-label="Move up" (click)="move(index, -1)">↑</button>
+            <button class="btn-ghost btn-icon" type="button" [attr.data-move]="index + ':1'" [disabled]="last" aria-label="Move down" (click)="move(index, 1)">↓</button>
+            @if (isGroupKey(field)) {<span class="key-tag" title="The group's key: identifies each record; removed with the group's last column">key</span>} @else {<button class="btn-delete" type="button" [attr.data-remove-field]="index" (click)="removeField(index)">Remove</button>}
+            @if ((field.filterValues || []).length) {<div class="filter-summary">Filtered, keeps only: {{ filterSummary(field) }}</div>}
+        </div>} @empty {<div class="empty">No columns yet. Tick columns in a table above to add them.</div>}</div>}
+                <div class="builder-foot">
+                    <span class="muted" id="builder-summary">{{ builderSummary() }}</span>
+                    <span class="spacer"></span>
+                    @if (onPreview) {<button type="button" class="btn-ghost" data-step="columns" (click)="step('columns')">← Back to columns</button>} @else {<button type="button" class="btn-ghost" data-step="data" [disabled]="!draft.fields.length" (click)="step('data')">Preview each group →</button>}
+                    <button class="btn-primary" type="submit" [disabled]="!draft.fields.length">{{ current ? "Save new version" : "Save list" }}</button>
+                </div>
+            </form>
+            @for (family of current ? [current] : []; track family.id) {<details class="template-history"><summary>History of {{ family.name }}</summary>@if (history(family.id); as events) {@if (events.length) {<ol class="timeline">@for (event of events; track $index) {<li [class]="'tl tl-' + event.tone">
+            <div class="tl-title">{{ event.title }}@if (event.version.active && event.tone === "good") { <span class="pill pill-on">in use</span>}</div>
+            <div class="tl-meta">{{ event.who || "" }} · {{ when(event.at) }}</div>
+            @if (event.comment) {<blockquote>{{ event.comment }}</blockquote>}
+        </li>}</ol>} @else {<div class="empty">No history yet.</div>}}</details>}
+        </section>
+        <section class="table-card" style="margin-top:16px">
+            <table>
+                <thead><tr><th>Name</th><th>Version</th><th>Status</th><th>Used by</th><th>Headers</th><th>Filters</th><th>File</th></tr></thead>
+                <tbody>@for (template of state.templates; track template.id) {<tr>
+        <td>{{ template.name }}</td>
+        <td>{{ template.versionNumber }}</td>
+        <td><span [class]="statusPill(template).className">{{ statusPill(template).text }}</span>@if (template.reviewComment && (template.status === "CHANGES_REQUESTED" || template.status === "REJECTED")) {<div class="row-rule" [title]="template.reviewedByName || ''">“{{ template.reviewComment }}”</div>}</td>
+        <td>{{ template.active ? ((template.usedBy || []).join(", ") || "—") : "" }}</td>
+        <td>{{ headersText(template) }}</td>
+        <td>@if (filtersText(template)) {{{ filtersText(template) }}} @else {<span class="muted">—</span>}</td>
+        <td><a class="btn-ghost btn-small" [href]="xmlHref(template)" download title="The list's current data, every group, as XML">XML</a></td>
+    </tr>}</tbody>
+            </table>
+            @if (!state.templates.length) {<div class="empty">No lists yet.</div>}
+        </section>}
+<ng-template #arrow let-at> <button type="button" class="th-filter" [class.on]="filterCount(at)" [attr.data-th-filter]="at" [title]="arrowTitle(at)" (click)="toggleFilterMenu(at, $any($event.currentTarget))">{{ filterCount(at) ? "▾ " + filterCount(at) : "▾" }}</button></ng-template>
+<ng-template #filterMenu>@if (filterEdit; as edit) {<div id="filter-menu" class="filter-menu" [style.top.px]="edit.top" [style.left.px]="edit.left">
+        <div class="filter-menu-title">{{ filterField?.headerName || filterField?.sourceColumn }} <span class="muted">{{ filterField?.sourceTable }}</span></div>
+        <input class="search" data-filter-search placeholder="Search" autocomplete="off" (input)="onFilterSearch($any($event.target).value)">
+        <div class="filter-links"><button type="button" data-filter-all (click)="selectAllShown(edit)">Select all shown</button><button type="button" data-filter-clear (click)="edit.selected.clear()">Clear</button></div>
+        <div id="filter-list">@if (edit.error) {<div class="banner banner-error">{{ edit.error }}</div>} @else if (edit.loading && !shownValues(edit).length) {<div class="queue-empty">Reading the values…</div>} @else {<div class="filter-count muted">{{ filterCountText(edit) }}</div>
+           <div class="filter-values">@for (value of shownValues(edit); track value) {<label class="column-option"><input type="checkbox" [attr.data-filter-value]="value" [checked]="edit.selected.has(value)" (change)="tickValue(edit, value, $any($event.target).checked)"><span class="column-name">{{ value }}</span></label>} @empty {<div class="empty">No value.</div>}</div>}</div>
+        <div class="filter-menu-actions"><button type="button" class="btn-ghost btn-small" data-filter-cancel (click)="closeFilterMenu()">Cancel</button><button type="button" class="btn-primary btn-small" data-filter-apply (click)="applyFilter(edit)">OK</button></div></div>}</ng-template>

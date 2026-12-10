@@ -1,0 +1,37 @@
+@if (error) {<div class="banner banner-error">{{ error }}</div>} @else if (!loaded) {<div class="loading">Loading…</div>} @else {
+        <div class="page-head"><div class="page-title"><p class="kicker">Jobs</p><h1>Sends</h1><p class="lede">Open a send to see each subscriber's file.</p></div><input class="search" data-search="history" placeholder="Search by list, sender or status" [value]="search" (input)="onSearch($any($event.target).value)"></div>
+        <section class="table-card">
+            <table>
+                <thead><tr><th>ID</th><th>List</th><th>Data version</th><th>Status</th><th>Sent by</th><th>Records</th><th>Delivery</th><th>Created</th></tr></thead>
+                <tbody>@for (job of page.jobs; track job.id) {<tr class="clickable" [attr.data-job]="job.id" (click)="toggle(job, $event)">
+            <td>{{ job.id }}</td>
+            <td>{{ job.listName || "" }}</td>
+            <td>v{{ job.dataVersionNumber }}</td>
+            <td><span [class]="badgeClass(job.status)">{{ label(job.status) }}</span></td>
+            <td>{{ job.triggeredBy || "" }}</td>
+            <td>{{ num(job.totalRecords) }}</td>
+            <td>{{ num(job.completedSubscribers) }} of {{ num(job.totalSubscribers) }} delivered{{ job.failedSubscribers ? " · " + num(job.failedSubscribers) + " failed" : "" }}</td>
+            <td>{{ when(job.createdAt) }}</td>
+        </tr>
+        @if (isOpen(job)) {<tr><td colspan="8">@if (!jobDetail) {<div class="detail">Loading…</div>} @else {<div class="detail">
+        @if (jobDetail.errorMessage) {<p class="error-text">{{ jobDetail.errorMessage }}</p>}
+        <table class="detail-table">
+            <thead><tr><th>Subscriber</th><th>Status</th><th>Records</th><th>File</th><th>Note</th><th></th></tr></thead>
+            <tbody>@for (file of jobDetail.subscribers || []; track file.id) {<tr>
+        <td>{{ file.subscriberName }}</td>
+        <td><span [class]="badgeClass(file.status)">{{ label(file.status) }}</span></td>
+        <td>{{ num(file.records) }}</td>
+        <td>@if (file.fileName) {<a class="file-link" [href]="fileHref(jobDetail, file)">{{ file.fileName }}</a>} @else {—}</td>
+        <td class="error-text">{{ file.errorMessage || "" }}</td>
+        <td class="actions">@if (file.status === "FAILED") {<button class="btn-edit" type="button" [attr.data-retry]="jobDetail.id + ':' + file.id" (click)="retry(jobDetail, file)">Retry</button>}@if (file.status === "FAILED" && file.archiveFileName) {{{ " " }}}@if (file.archiveFileName) {<button class="btn-ghost" type="button" [attr.data-proof]="jobDetail.id + ':' + file.id" (click)="proof(jobDetail, file)">Check proof</button>}</td>
+    </tr>} @empty {<tr><td colspan="6" class="muted">Waiting for subscribers…</td></tr>}</tbody>
+        </table>
+    </div>}</td></tr>}}</tbody>
+            </table>
+            @if (!page.jobs.length) {<div class="empty">Nothing sent yet.</div>}
+            @if (page.total) {<div class="pager xp-pager">
+            <span class="muted">{{ num(page.offset + 1) }}–{{ num(page.offset + page.jobs.length) }} of {{ num(page.total) }} sends</span>
+            <button type="button" class="btn-ghost btn-small" data-list-page="history:-1" [disabled]="page.offset === 0" (click)="turnPage(-1)">‹ Previous</button>
+            <button type="button" class="btn-ghost btn-small" data-list-page="history:1" [disabled]="page.offset + page.jobs.length >= page.total" (click)="turnPage(1)">Next ›</button>
+        </div>}
+        </section>}

@@ -1,0 +1,84 @@
+<div id="login-screen" class="login-screen" [hidden]="!!session.user()">
+    <section class="login-aside">
+        <div class="login-wallpaper" aria-hidden="true">
+            <div class="wallpaper-grid"></div>
+            <div class="wallpaper-orb orb-1"></div>
+            <div class="wallpaper-orb orb-2"></div>
+            <div class="wallpaper-orb orb-3"></div>
+            <div class="wallpaper-ring ring-1"></div>
+            <div class="wallpaper-ring ring-2"></div>
+            <div class="wallpaper-ring ring-3"></div>
+            <span class="wallpaper-spark spark-1"></span>
+            <span class="wallpaper-spark spark-2"></span>
+            <span class="wallpaper-spark spark-3"></span>
+            <span class="wallpaper-spark spark-4"></span>
+            <span class="wallpaper-spark spark-5"></span>
+        </div>
+        <div class="login-brand">
+            <img src="/img/bnp-paribas.png" alt="BNP Paribas" width="520" height="113">
+        </div>
+        <p class="login-kicker">REGLISS NG · Export</p>
+    </section>
+    <section class="login-panel">
+        <div class="login-card">
+            <form id="login-form" (submit)="signIn($event)">
+                <p class="kicker">Secure access</p>
+                <h2>Sign in</h2>
+                <p class="lede">Sign in as a List Manager or a List Owner.</p>
+                <label>Username<input name="username" autocomplete="username" required></label>
+                <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+                <p id="login-error" class="login-error" [hidden]="loginError() === null">{{ loginError() }}</p>
+                <button class="btn-primary" type="submit">Sign in</button>
+            </form>
+        </div>
+    </section>
+</div>
+<aside class="sidebar">
+    <div class="brand">
+        <div class="brand-plate">
+            <img class="brand-logo" src="/img/bnp-paribas.png" alt="BNP Paribas" width="1181" height="256">
+        </div>
+        <div class="brand-product">REGLISS <span>Export</span></div>
+    </div>
+    <div class="nav-label">Workspace</div>
+    <nav class="nav">
+        <a href="#/approvals" data-page="approvals" [hidden]="!session.isApprover()" [class.active]="current('approvals')" [attr.aria-current]="current('approvals') ? 'page' : null">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"></path></svg>
+            Approvals
+        @if (badges.approvals()) {<span class="nav-badge" [title]="badges.approvals() + ' waiting for review'">{{ badges.approvals() }}</span>}</a>
+        <a href="#/dashboard" data-page="dashboard" [class.active]="current('dashboard')" [attr.aria-current]="current('dashboard') ? 'page' : null">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+            Dashboard
+        </a>
+        <a href="#/templates" data-page="templates" [class.active]="current('templates')" [attr.aria-current]="current('templates') ? 'page' : null">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16H6z"></path><path d="M9 8h6"></path><path d="M9 12h6"></path><path d="M9 16h4"></path></svg>
+            List
+        @if (badges.templates()) {<span class="nav-badge" [title]="badges.templates() + ' sent back to you'">{{ badges.templates() }}</span>}</a>
+        <a href="#/export" data-page="export" [class.active]="current('export')" [attr.aria-current]="current('export') ? 'page' : null">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4"></path><path d="M7 8l5-5 5 5"></path><path d="M5 20h14"></path></svg>
+            Export
+        </a>
+        <a href="#/history" data-page="history" [class.active]="current('history')" [attr.aria-current]="current('history') ? 'page' : null">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M12 8v5l3 2"></path></svg>
+            History
+        </a>
+        <a href="#/subscribers" data-page="subscribers" [class.active]="current('subscribers')" [attr.aria-current]="current('subscribers') ? 'page' : null">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"></circle><circle cx="17" cy="9" r="2.2"></circle><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5S14 16 14.6 19"></path><path d="M15 14.6c1.6.2 3 1.2 3.6 3.4"></path></svg>
+            Subscribers
+        </a>
+    </nav>
+    <div class="sidebar-foot">
+        <div class="signed-in" id="signed-in" [hidden]="!session.user()">
+            <div class="avatar" aria-hidden="true">{{ initials() }}</div>
+            <div class="who">
+                <div id="signed-name">{{ session.user()?.displayName }}</div>
+                <div id="signed-role" class="muted">{{ session.user() ? (session.isApprover() ? "List Owner" : "List Manager") : "" }}</div>
+            </div>
+            <button id="logout" type="button" (click)="signOut()">Sign out</button>
+        </div>
+    </div>
+</aside>
+<main id="main">@if (session.entered()) {<router-outlet style="display: none"></router-outlet>}</main>
+<div id="toast" [class]="toast.className()" role="status">@if (toast.message()) {<span>{{ toast.message() }}</span>}@if (toast.action(); as action) {<button type="button" class="toast-action" (click)="toast.runAction()">{{ action.label }}</button>}</div>
+<div id="modal-root">@if (layers.modal(); as modal) {<ng-container [ngTemplateOutlet]="modal"></ng-container>}</div>
+@if (layers.overlay(); as overlay) {<ng-container [ngTemplateOutlet]="overlay"></ng-container>}
