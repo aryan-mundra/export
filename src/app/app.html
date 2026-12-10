@@ -46,23 +46,23 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"></path></svg>
             Approvals
         @if (badges.approvals()) {<span class="nav-badge" [title]="badges.approvals() + ' waiting for review'">{{ badges.approvals() }}</span>}</a>
-        <a href="#/dashboard" data-page="dashboard" [class.active]="current('dashboard')" [attr.aria-current]="current('dashboard') ? 'page' : null">
+        <a href="#/dashboard" data-page="dashboard" [hidden]="session.isApprover()" [class.active]="current('dashboard')" [attr.aria-current]="current('dashboard') ? 'page' : null">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
             Dashboard
         </a>
-        <a href="#/templates" data-page="templates" [class.active]="current('templates')" [attr.aria-current]="current('templates') ? 'page' : null">
+        <a href="#/templates" data-page="templates" [hidden]="session.isApprover()" [class.active]="current('templates')" [attr.aria-current]="current('templates') ? 'page' : null">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16H6z"></path><path d="M9 8h6"></path><path d="M9 12h6"></path><path d="M9 16h4"></path></svg>
             List
         @if (badges.templates()) {<span class="nav-badge" [title]="badges.templates() + ' sent back to you'">{{ badges.templates() }}</span>}</a>
-        <a href="#/export" data-page="export" [class.active]="current('export')" [attr.aria-current]="current('export') ? 'page' : null">
+        <a href="#/export" data-page="export" [hidden]="session.isApprover()" [class.active]="current('export')" [attr.aria-current]="current('export') ? 'page' : null">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4"></path><path d="M7 8l5-5 5 5"></path><path d="M5 20h14"></path></svg>
             Export
         </a>
-        <a href="#/history" data-page="history" [class.active]="current('history')" [attr.aria-current]="current('history') ? 'page' : null">
+        <a href="#/history" data-page="history" [hidden]="session.isApprover()" [class.active]="current('history')" [attr.aria-current]="current('history') ? 'page' : null">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M12 8v5l3 2"></path></svg>
             History
         </a>
-        <a href="#/subscribers" data-page="subscribers" [class.active]="current('subscribers')" [attr.aria-current]="current('subscribers') ? 'page' : null">
+        <a href="#/subscribers" data-page="subscribers" [hidden]="session.isApprover()" [class.active]="current('subscribers')" [attr.aria-current]="current('subscribers') ? 'page' : null">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"></circle><circle cx="17" cy="9" r="2.2"></circle><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5S14 16 14.6 19"></path><path d="M15 14.6c1.6.2 3 1.2 3.6 3.4"></path></svg>
             Subscribers
         </a>

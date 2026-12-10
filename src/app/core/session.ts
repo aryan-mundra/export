@@ -57,12 +57,11 @@ export class Session {
         this.badges.update();
         const hash = location.hash;
         let target: string | null = null;
-        if (fromLogin && this.isApprover()) {
-            target = "/approvals";
-        } else if (!this.isApprover() && (hash === "" || hash === "#")) {
+        if (this.isApprover()) {
+            // A List Owner only reviews: whatever address was opened, they land on Approvals.
+            if (fromLogin || hash !== "#/approvals") target = "/approvals";
+        } else if (hash === "" || hash === "#") {
             target = "/dashboard";
-        } else if (this.isApprover() && (hash === "" || hash === "#" || hash === "#/dashboard")) {
-            target = "/approvals";
         }
         if (target && target !== this.router.url) await this.router.navigateByUrl(target);
         this.visited = true;
