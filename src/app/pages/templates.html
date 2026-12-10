@@ -6,6 +6,7 @@
             @if (current; as family) {@if (family.latest.status === "PENDING") {<div class="banner">Version {{ family.latest.versionNumber }} of {{ family.name }} is waiting for approval. @if (family.inUse) {Its subscribers keep version {{ family.inUse.versionNumber }} until it is approved.} @else {Subscribers can choose it once it is approved.} Saving again replaces it in the List Owner's queue.</div>} @else if (family.latest.status === "CHANGES_REQUESTED") {<div class="review-callout warn"><strong>{{ family.latest.reviewedByName || "A List Owner" }} asked for changes to version {{ family.latest.versionNumber }}:</strong> “{{ family.latest.reviewComment || "" }}”<br>The editor below holds version {{ family.latest.versionNumber }}. Make the changes and save to resubmit it as version {{ family.latest.versionNumber + 1 }}.</div>} @else if (family.latest.status === "REJECTED") {<div class="review-callout bad"><strong>Version {{ family.latest.versionNumber }} was rejected</strong> by {{ family.latest.reviewedByName || "a List Owner" }}: “{{ family.latest.reviewComment || "" }}”<br>@if (family.inUse) {Version {{ family.inUse.versionNumber }} stays in use.} Saving starts a new version for approval.</div>}}
             <form id="template-form" (submit)="save($event)">
                 <div class="add-form" style="padding:12px 0;border:0">
+                    <input class="search" data-find-list placeholder="Find a list" aria-label="Find a list" autocomplete="off" [value]="choices.q" (input)="choices.find($any($event.target).value)">
                     <select id="template-pick" aria-label="List" (change)="pickList($any($event.target).value)">
                         <option value="" [selected]="!current">＋ New list</option>
                         @for (family of families; track family.id) {<option [value]="family.id" [selected]="current && current.id === family.id">{{ family.name }}</option>}
@@ -80,7 +81,8 @@
             <div class="tl-title">{{ event.title }}@if (event.version.active && event.tone === "good") { <span class="pill pill-on">in use</span>}</div>
             <div class="tl-meta">{{ event.who || "" }} · {{ when(event.at) }}</div>
             @if (event.comment) {<blockquote>{{ event.comment }}</blockquote>}
-        </li>}</ol>} @else {<div class="empty">No history yet.</div>}}</details>}
+        </li>}</ol>} @else {<div class="empty">No history yet.</div>}
+            @if (olderVersions > 0) {<button type="button" class="btn-ghost btn-small" data-older-versions (click)="showOlderVersions()">Show older versions ({{ num(olderVersions) }} more)</button>}}</details>}
         </section>
         <section class="table-card" style="margin-top:16px">
             <div class="xp-toolbar"><input class="search" data-search="templates" placeholder="Search lists..." aria-label="Search lists" [value]="listSearch" autocomplete="off" (input)="onListSearch($any($event.target).value)"></div>

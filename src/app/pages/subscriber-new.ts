@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnInit, ViewEncapsulation, inject } from "@angular/core";
 import { Router } from "@angular/router";
 import { Screen } from "./screen";
-import { Family, listFamilies, notApprovedText } from "./lists";
+import { ListChoices } from "../core/list-choices";
+import { Family, notApprovedText } from "./lists";
 import { SUBSCRIBER_MODES, SUBSCRIBER_NOTE, SUBSCRIBER_SCOPES } from "../core/format";
 
 /** Add subscriber: the formats, the list, and where the file is delivered. */
@@ -19,15 +20,24 @@ export class SubscriberNew extends Screen implements OnInit {
     readonly modes = SUBSCRIBER_MODES;
     readonly note = SUBSCRIBER_NOTE;
     readonly notApprovedText = notApprovedText;
-    families: Family[] = [];
+    private picked: { id: any; name: string } | null = null;
+    /** The list menu: the first matches of its "Find a list" box, and the list picked. */
+    readonly choices = new ListChoices(this.api, () => this.picked);
+
+    get families(): Family[] {
+        return this.choices.lists;
+    }
+
+    pickList(select: HTMLSelectElement): void {
+        this.picked = select.value ? { id: select.value, name: select.selectedOptions[0].text } : null;
+    }
 
     ngOnInit(): void {
         this.open();
     }
 
     protected async refresh(): Promise<void> {
-        [this.state.lists, this.state.formats] = await Promise.all([this.api.get("/api/lists"), this.api.get("/api/subscribers/formats")]);
-        this.families = listFamilies(this.state.lists);
+        [, this.state.formats] = await Promise.all([this.choices.load(), this.api.get("/api/subscribers/formats")]);
     }
 
     formatChoices(): string[] {

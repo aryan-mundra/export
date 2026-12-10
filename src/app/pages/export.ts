@@ -2,10 +2,13 @@ import { ChangeDetectionStrategy, Component, OnInit, ViewEncapsulation } from "@
 import { NgTemplateOutlet } from "@angular/common";
 import { Screen } from "./screen";
 import { SUBSCRIBER_NOTE, ownFormats } from "../core/format";
-import { listFamilies } from "./lists";
 
 const SEND_PAGE = 10;
 const SYNTHESIS_PAGE = 50;
+const LIST_PAGE = 25;
+const PICK_PAGE = 50;
+const VERSION_PAGE = 25;
+const SYNTHESIS_VERSIONS = 50;
 
 /** The banner after a send was started. */
 interface SentMessage { id: number; listName: string; number: number; count: number; records: number; }
@@ -53,9 +56,13 @@ export class Export extends Screen implements OnInit {
         if (!this.state.xp) {
             this.state.xp = {
                 tab: "latest",
-                lists: null,          // lists with their newest data version
+                lists: null,          // one page of the lists with their newest data version (Export Latest, Synthesis)
+                listsTotal: 0, listsOffset: 0, listsQ: "",
+                pick: null,           // Previous Versions: the lists to choose from { q, lists, total }
                 familyId: null,       // Previous Versions: the list shown
-                versions: null,
+                familyName: "",
+                versions: null,       // one page of its data versions
+                versionsTotal: 0, versionsOffset: 0,
                 syn: null             // Synthesis: { familyId, versions, after, before, summary, group, change, q, offset, page, detail, seq }
             };
         }
@@ -64,23 +71,98 @@ export class Export extends Screen implements OnInit {
 
     async startExportPage(): Promise<void> {
         const view = this.view;
-        if (!view.lists) await this.loadLists();
-        if (view.tab === "previous" && !view.familyId && view.lists.length) view.familyId = view.lists[0].familyId;
-        if (view.tab === "previous" && view.familyId && !view.versions) {
-            view.versions = await this.api.get("/api/data-versions?familyId=" + view.familyId).catch(() => []);
+        if (view.tab === "previous") {
+            if (!view.pick) await this.loadPick();
+            if (!view.familyId && view.pick.lists.length) this.chooseFamily(view.pick.lists[0].familyId, view.pick.lists[0].name);
+            if (view.familyId && !view.versions) await this.loadVersions();
+        } else if (!view.lists) {
+            await this.loadLists();
         }
     }
 
-    /** Every list (its newest version) with its newest data version. */
+    private static row(list: any): any {
+        return { familyId: list.id, name: list.name, versions: list.dataVersions, latest: list.newestData };
+    }
+
+    /** One page of the lists (its newest version) with their newest data version: the Export Latest and Synthesis tables. */
     async loadLists(): Promise<void> {
         const view = this.view;
         try {
-            const lists = await this.api.get<any[]>("/api/lists");
-            view.lists = listFamilies(lists).map((list: any) => ({ familyId: list.id, name: list.name, versions: list.dataVersions, latest: list.newestData }));
+            const page = await this.api.get<any>(`/api/lists?q=${encodeURIComponent(view.listsQ)}&offset=${view.listsOffset}&limit=${LIST_PAGE}`);
+            view.lists = page.lists.map(Export.row);
+            view.listsTotal = page.total;
         } catch (error) {
             view.lists = [];
+            view.listsTotal = 0;
             this.toast.show((error as Error).message, "error");
         }
+    }
+
+    private listTimer: ReturnType<typeof setTimeout> | undefined;
+
+    searchLists(value: string): void {
+        this.view.listsQ = value;
+        this.view.listsOffset = 0;
+        clearTimeout(this.listTimer);
+        this.listTimer = setTimeout(() => this.loadLists(), 250);
+    }
+
+    async turnListsPage(step: number): Promise<void> {
+        this.view.listsOffset = Math.max(0, this.view.listsOffset + step * LIST_PAGE);
+        await this.loadLists();
+    }
+
+    /** The lists to choose from on Previous Versions: the first matches of what was typed, and the list shown. */
+    async loadPick(): Promise<void> {
+        const view = this.view;
+        const q = view.pick ? view.pick.q : "";
+        try {
+            const page = await this.api.get<any>(`/api/lists?q=${encodeURIComponent(q)}&limit=${PICK_PAGE}`);
+            const lists = page.lists.map(Export.row);
+            if (view.familyId && !lists.some((list: any) => list.familyId === view.familyId)) {
+                lists.unshift({ familyId: view.familyId, name: view.familyName });
+            }
+            view.pick = { q, lists, total: page.total };
+        } catch (error) {
+            view.pick = { q, lists: [], total: 0 };
+            this.toast.show((error as Error).message, "error");
+        }
+    }
+
+    private pickTimer: ReturnType<typeof setTimeout> | undefined;
+
+    findPick(value: string): void {
+        this.view.pick = { ...(this.view.pick || { lists: [], total: 0 }), q: value };
+        clearTimeout(this.pickTimer);
+        this.pickTimer = setTimeout(() => this.loadPick(), 250);
+    }
+
+    private chooseFamily(familyId: number, name: string): void {
+        const view = this.view;
+        view.familyId = familyId;
+        view.familyName = name;
+        view.versions = null;
+        view.versionsOffset = 0;
+    }
+
+    /** One page of the data versions of the list shown, newest first. */
+    async loadVersions(): Promise<void> {
+        const view = this.view;
+        const familyId = view.familyId;
+        try {
+            const page = await this.api.get<any>(`/api/data-versions?familyId=${familyId}&offset=${view.versionsOffset}&limit=${VERSION_PAGE}`);
+            if (view.familyId !== familyId) return;
+            view.versions = page.versions;
+            view.versionsTotal = page.total;
+        } catch {
+            view.versions = [];
+            view.versionsTotal = 0;
+        }
+    }
+
+    async turnVersionsPage(step: number): Promise<void> {
+        this.view.versionsOffset = Math.max(0, this.view.versionsOffset + step * VERSION_PAGE);
+        await this.loadVersions();
     }
 
     showTab(name: string): void {
@@ -98,8 +180,9 @@ export class Export extends Screen implements OnInit {
 
     /** One file per chosen subscriber and format (a subscriber with XML and CSV receives two). */
     fileCount(send: any): number {
-        return send.rows.filter((row: any) => send.chosen.has(row.id))
-            .reduce((total: number, row: any) => total + Math.max(1, ownFormats(row.formatType).length), 0);
+        let total = 0;
+        for (const files of send.chosen.values()) total += files;
+        return total;
     }
 
     groupCounts(version: any): string {
@@ -107,12 +190,9 @@ export class Export extends Screen implements OnInit {
     }
 
     pickFamily(value: string): void {
-        const view = this.view;
-        view.familyId = Number(value);
-        view.versions = null;
-        this.api.get("/api/data-versions?familyId=" + view.familyId).catch(() => []).then(versions => {
-            view.versions = versions;
-        });
+        const picked = (this.view.pick ? this.view.pick.lists : []).find((list: any) => String(list.familyId) === String(value));
+        this.chooseFamily(Number(value), picked ? picked.name : "");
+        this.loadVersions();
     }
 
     /* ---------- The send page ---------- */
@@ -157,52 +237,93 @@ export class Export extends Screen implements OnInit {
         await this.loadSendRows();
     }
 
-    /** Every active subscriber: those on the version's list first (ticked), then the others. */
+    /**
+     * The send page: one page of active subscribers at a time from the server (those on the version's list first), so it
+     * stays fast with thousands of subscribers. The ticked ones are kept as id → number of files; "Select all" asks the
+     * server for the ids, so a subscriber need not be on the page to be ticked.
+     */
     async loadSendRows(): Promise<void> {
         const d = this.dialog;
         d.send = { loading: true };
         try {
             if (!this.state.formats) this.state.formats = await this.api.get("/api/subscribers/formats");
-            const all = await this.api.get<any[]>("/api/subscribers?active=true");
+            const [mine, page] = await Promise.all([
+                this.api.get<any[]>(`/api/subscribers/ids?active=true&familyId=${d.version.familyId}`),
+                this.api.get<any>(this.sendPageUrl(d, "", 0))]);
             if (this.dialog !== d) return;
-            const rows = all.map(item => ({
-                id: item.id, name: item.name, formatType: item.formatType, scope: item.scope, exportMode: item.exportMode,
-                templateName: item.templateName, onList: item.templateFamilyId === d.version.familyId
-            })).sort((a, b) => (Number(b.onList) - Number(a.onList)) || a.name.localeCompare(b.name));
-            d.send = { rows, chosen: new Set(rows.filter(row => row.onList).map(row => row.id)), q: "", page: 0, busy: false };
+            d.send = {
+                rows: this.sendRows(d, page), total: page.total, activeTotal: page.total, listIds: mine.map(item => item.id),
+                chosen: new Map(mine.map(item => [item.id, item.files])), q: "", page: 0, busy: false, seq: 0, paging: false
+            };
         } catch (error) {
             if (this.dialog !== d) return;
             d.send = { error: (error as Error).message };
         }
     }
 
-    matching(send: any): any[] {
-        return send.rows.filter((row: any) => !send.q || row.name.toLowerCase().includes(send.q.toLowerCase()));
+    private sendPageUrl(d: any, q: string, page: number): string {
+        return `/api/subscribers/page?active=true&familyId=${d.version.familyId}&q=${encodeURIComponent(q)}&offset=${page * SEND_PAGE}&limit=${SEND_PAGE}`;
+    }
+
+    private sendRows(d: any, page: any): any[] {
+        return page.subscribers.map((item: any) => ({
+            id: item.id, name: item.name, formatType: item.formatType, scope: item.scope, exportMode: item.exportMode,
+            templateName: item.templateName, onList: item.templateFamilyId === d.version.familyId
+        }));
+    }
+
+    /** Loads the page {@code send.page} of the subscribers matching {@code send.q}. */
+    async loadSendPage(send: any): Promise<void> {
+        const d = this.dialog;
+        const seq = ++send.seq;
+        send.paging = true;
+        try {
+            const page = await this.api.get<any>(this.sendPageUrl(d, send.q, send.page));
+            if (this.dialog !== d || seq !== send.seq) return;
+            send.rows = this.sendRows(d, page);
+            send.total = page.total;
+            if (!send.q) send.activeTotal = page.total;
+        } catch (error) {
+            if (this.dialog === d && seq === send.seq) this.toast.show((error as Error).message, "error");
+        } finally {
+            if (seq === send.seq) send.paging = false;
+        }
     }
 
     pageRows(send: any): any[] {
-        return this.matching(send).slice(send.page * SEND_PAGE, (send.page + 1) * SEND_PAGE);
+        return send.rows;
     }
 
     pages(send: any): number {
-        return Math.max(1, Math.ceil(this.matching(send).length / SEND_PAGE));
+        return Math.max(1, Math.ceil(send.total / SEND_PAGE));
     }
 
-    onList(send: any): any[] {
-        return send.rows.filter((row: any) => row.onList);
+    turnSendPage(send: any, step: number): void {
+        send.page = Math.max(0, send.page + step);
+        this.loadSendPage(send);
     }
 
-    tick(send: any, id: number, on: boolean): void {
-        if (on) send.chosen.add(id); else send.chosen.delete(id);
+    tick(send: any, row: any, on: boolean): void {
+        if (on) send.chosen.set(row.id, Math.max(1, ownFormats(row.formatType).length)); else send.chosen.delete(row.id);
     }
 
-    chooseAll(send: any, mode: string): void {
-        send.chosen = new Set(mode === "all" ? send.rows.map((row: any) => row.id) : mode === "list" ? this.onList(send).map((row: any) => row.id) : []);
+    async chooseAll(send: any, mode: string): Promise<void> {
+        if (mode === "none") {
+            send.chosen = new Map();
+        } else if (mode === "list") {
+            send.chosen = new Map((await this.api.get<any[]>(`/api/subscribers/ids?active=true&familyId=${this.dialog.version.familyId}`)).map(item => [item.id, item.files]));
+        } else {
+            send.chosen = new Map((await this.api.get<any[]>("/api/subscribers/ids?active=true")).map(item => [item.id, item.files]));
+        }
     }
+
+    private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
     findSubscriber(send: any, value: string): void {
         send.q = value;
         send.page = 0;
+        clearTimeout(this.searchTimer);
+        this.searchTimer = setTimeout(() => this.loadSendPage(send), 250);
     }
 
     /** Reviews what the ticked subscribers get (nothing is sent yet), then sends it: one click for the user. */
@@ -212,7 +333,7 @@ export class Export extends Screen implements OnInit {
         if (send.busy) return;
         send.busy = true;
         try {
-            const ids = [...send.chosen];
+            const ids = [...send.chosen.keys()];
             const review = await this.api.post<any>(`/api/data-versions/${d.version.id}/send/review`, { subscriberIds: ids });
             const job = await this.api.post<any>(`/api/data-versions/${d.version.id}/send`, { subscriberIds: ids, reviewToken: review.reviewToken });
             this.message = { id: job.id, listName: d.version.listName, number: d.version.number, count: ids.length, records: d.version.records };
@@ -236,12 +357,13 @@ export class Export extends Screen implements OnInit {
     }
 
     get synList(): any {
-        return (this.view.lists || []).find((item: any) => item.familyId === this.s.familyId) || { name: "" };
+        return { name: this.s.listName };
     }
 
     async selectSynthesisList(familyId: number): Promise<void> {
-        Object.assign(this.s, { familyId, versions: [], after: null, before: null, summary: null, group: null, page: null, detail: null,
-            offset: 0, change: "CHANGES", q: "", error: null });
+        const list = (this.view.lists || []).find((item: any) => item.familyId === familyId);
+        Object.assign(this.s, { familyId, listName: list ? list.name : "", versions: [], versionsTotal: 0, after: null, before: null, summary: null,
+            group: null, page: null, detail: null, offset: 0, change: "CHANGES", q: "", error: null });
         await this.loadSynthesisVersions();
     }
 
@@ -251,10 +373,21 @@ export class Export extends Screen implements OnInit {
 
     async loadSynthesisVersions(): Promise<void> {
         const s = this.s;
-        s.versions = await this.api.get("/api/data-versions?familyId=" + s.familyId);
+        // The newest versions; older ones are added on request ("Show older versions").
+        const page = await this.api.get<any>(`/api/data-versions?familyId=${s.familyId}&limit=${SYNTHESIS_VERSIONS}`);
+        s.versions = page.versions;
+        s.versionsTotal = page.total;
         s.after = s.versions[0] ? s.versions[0].id : null;
         s.before = s.versions[1] ? s.versions[1].id : null;
         await this.loadSynthesisSummary();
+    }
+
+    /** Adds the next older data versions to the two menus. */
+    async showOlderVersions(): Promise<void> {
+        const s = this.s;
+        const page = await this.api.get<any>(`/api/data-versions?familyId=${s.familyId}&offset=${s.versions.length}&limit=${SYNTHESIS_VERSIONS}`);
+        s.versions = [...s.versions, ...page.versions];
+        s.versionsTotal = page.total;
     }
 
     async takeSynthesisVersion(): Promise<void> {

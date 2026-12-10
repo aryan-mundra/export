@@ -12,8 +12,8 @@
             </div>
             <p class="xp-format-note">Each subscriber receives the whole version as one file per format (XML, CSV as a ZIP). {{ formatNote }}.</p>
             <div class="xp-quick">
-                <button type="button" class="btn-ghost btn-small" [class.on]="send.rows.length && send.chosen.size === send.rows.length" data-xp-sub-all="all" (click)="chooseAll(send, 'all')">Select all ({{ num(send.rows.length) }})</button>
-                <button type="button" class="btn-ghost btn-small" data-xp-sub-all="list" [disabled]="!onList(send).length" (click)="chooseAll(send, 'list')">Only this list's ({{ num(onList(send).length) }})</button>
+                <button type="button" class="btn-ghost btn-small" [class.on]="send.activeTotal && send.chosen.size === send.activeTotal" data-xp-sub-all="all" (click)="chooseAll(send, 'all')">Select all ({{ num(send.activeTotal) }})</button>
+                <button type="button" class="btn-ghost btn-small" data-xp-sub-all="list" [disabled]="!send.listIds.length" (click)="chooseAll(send, 'list')">Only this list's ({{ num(send.listIds.length) }})</button>
                 <button type="button" class="btn-ghost btn-small" data-xp-sub-all="none" [disabled]="!send.chosen.size" (click)="chooseAll(send, 'none')">Clear</button>
             </div>
             <div class="xp-send-options">
@@ -22,14 +22,14 @@
                 </label>
             </div>
             <div class="xp-subs">@for (row of pageRows(send); track row.id) {<div class="xp-sub" [class.selected]="send.chosen.has(row.id)">
-            <input type="checkbox" [id]="'xp-sub-' + row.id" [attr.data-xp-sub]="row.id" [checked]="send.chosen.has(row.id)" (change)="tick(send, row.id, $any($event.target).checked)">
+            <input type="checkbox" [id]="'xp-sub-' + row.id" [attr.data-xp-sub]="row.id" [checked]="send.chosen.has(row.id)" (change)="tick(send, row, $any($event.target).checked)">
             <label class="xp-sub-name" [attr.for]="'xp-sub-' + row.id">{{ row.name }}</label>
             <span class="muted">{{ row.scope }} · {{ row.exportMode }} · @if (row.onList) {<span class="tag tag-new">This list</span>} @else {{{ row.templateName || "No list" }}}</span>
             <span class="xp-sub-format"><span class="fmt-cell">@for (format of ownFormats(row.formatType); track $index) {<span [class]="'fmt-' + format">{{ format }}</span>}</span></span>
         </div>} @empty {<div class="muted xp-add-none">No subscriber matches.</div>}</div>
-            @if (pages(send) > 1) {<div class="pager"><span class="muted">Page {{ send.page + 1 }} of {{ pages(send) }} · {{ num(matching(send).length) }} subscribers</span>
-                <button type="button" class="btn-ghost btn-small" data-xp-sub-page="-1" [disabled]="send.page === 0" (click)="send.page = send.page - 1">‹</button>
-                <button type="button" class="btn-ghost btn-small" data-xp-sub-page="1" [disabled]="send.page + 1 >= pages(send)" (click)="send.page = send.page + 1">›</button></div>}
+            @if (pages(send) > 1) {<div class="pager"><span class="muted">Page {{ send.page + 1 }} of {{ pages(send) }} · {{ num(send.total) }} subscribers</span>
+                <button type="button" class="btn-ghost btn-small" data-xp-sub-page="-1" [disabled]="send.page === 0" (click)="turnSendPage(send, -1)">‹</button>
+                <button type="button" class="btn-ghost btn-small" data-xp-sub-page="1" [disabled]="send.page + 1 >= pages(send)" (click)="turnSendPage(send, 1)">›</button></div>}
             @if (send.chosen.size) {<div class="muted xp-send-summary">{{ num(fileCount(send)) }} file{{ fileCount(send) === 1 ? "" : "s" }} of {{ num(d.version.records) }} records</div>}
             <div class="modal-actions">
                 <button type="button" class="btn-ghost" data-xp-close (click)="closeDialog()">{{ d.kind === "previous" ? "Back to versions" : "Back to lists" }}</button>
@@ -39,8 +39,8 @@
         <div class="page-head"><div class="page-title"><p class="kicker">Delivery</p><h1>Export</h1><p class="lede">Export the latest data of a list, or any of its earlier versions, and compare versions.</p></div></div>
         @if (message) {<div class="banner">Send #{{ message.id }} is sending {{ message.listName }} data version {{ message.number }} to {{ num(message.count) }} subscriber{{ message.count === 1 ? "" : "s" }} ({{ num(message.records) }} records each). <a href="#/history">View history</a></div>}
         <nav class="xp-tabs" role="tablist"><button type="button" role="tab" class="xp-tab" [class.active]="view.tab === 'latest'" [attr.aria-selected]="view.tab === 'latest'" data-xp-tab="latest" (click)="showTab('latest')">Export Latest</button><button type="button" role="tab" class="xp-tab" [class.active]="view.tab === 'previous'" [attr.aria-selected]="view.tab === 'previous'" data-xp-tab="previous" (click)="showTab('previous')">Previous Versions</button><button type="button" role="tab" class="xp-tab" [class.active]="view.tab === 'synthesis'" [attr.aria-selected]="view.tab === 'synthesis'" data-xp-tab="synthesis" (click)="showTab('synthesis')">Synthesis</button></nav>
-        <div id="xp-body">@if (view.tab === "previous") {@if (!view.lists) {<section class="table-card xp-card"><div class="queue-empty">Loading lists…</div></section>} @else {<section class="table-card xp-card">
-            <div class="xp-toolbar"><select data-xp-family aria-label="List" (change)="pickFamily($any($event.target).value)">@for (list of view.lists; track list.familyId) {<option [value]="list.familyId" [selected]="list.familyId === view.familyId">{{ list.name }}</option>}</select></div>
+        <div id="xp-body">@if (view.tab === "previous") {@if (!view.pick) {<section class="table-card xp-card"><div class="queue-empty">Loading lists…</div></section>} @else {<section class="table-card xp-card">
+            <div class="xp-toolbar"><input class="search" data-xp-find-family placeholder="Find a list" aria-label="Find a list" [value]="view.pick.q" autocomplete="off" (input)="findPick($any($event.target).value)"><select data-xp-family aria-label="List" (change)="pickFamily($any($event.target).value)">@for (list of view.pick.lists; track list.familyId) {<option [value]="list.familyId" [selected]="list.familyId === view.familyId">{{ list.name }}</option>}</select>@if (view.pick.total > view.pick.lists.length) {<span class="muted">The first {{ num(view.pick.lists.length) }} of {{ num(view.pick.total) }} lists: type to narrow</span>}</div>
             @if (view.versions === null) {<div class="queue-empty">Loading versions…</div>} @else {<table>
                 <thead><tr><th>Version</th><th>Stored</th><th>Records</th><th></th></tr></thead>
                 <tbody>@for (version of view.versions; track version.id) {<tr>
@@ -54,19 +54,30 @@
             </td>
         </tr>} @empty {<tr><td colspan="4" class="muted">No data version yet. Use Export Latest to take one.</td></tr>}</tbody>
             </table>}
+            @if (view.versions && (view.versionsTotal > view.versions.length || view.versionsOffset > 0)) {<div class="pager xp-pager">
+                <span class="muted">{{ num(view.versionsOffset + 1) }}–{{ num(view.versionsOffset + view.versions.length) }} of {{ num(view.versionsTotal) }} data versions</span>
+                <button type="button" class="btn-ghost btn-small" data-versions-page="-1" [disabled]="view.versionsOffset === 0" (click)="turnVersionsPage(-1)">‹ Previous</button>
+                <button type="button" class="btn-ghost btn-small" data-versions-page="1" [disabled]="view.versionsOffset + view.versions.length >= view.versionsTotal" (click)="turnVersionsPage(1)">Next ›</button>
+            </div>}
         </section>}} @else if (view.tab === "synthesis") {@if (!s.familyId) {@if (!view.lists) {<section class="table-card xp-card"><div class="queue-empty">Loading lists…</div></section>} @else {<section class="table-card xp-card">
                 <p class="muted" style="padding:12px 16px 0">Compare two data versions of a list: what changed in each group, each table and each record.</p>
+                <div class="xp-toolbar"><input class="search" data-xp-find-lists placeholder="Find a list" aria-label="Find a list" [value]="view.listsQ" autocomplete="off" (input)="searchLists($any($event.target).value)"></div>
                 <table><thead><tr><th>List</th><th>Data versions</th><th>Newest</th></tr></thead>
                 <tbody>@for (list of view.lists; track list.familyId) {<tr class="clickable" [attr.data-syn-list]="list.familyId" (click)="selectSynthesisList(list.familyId)">
                 <td><strong>{{ list.name }}</strong></td>
                 <td>@if (list.versions) {{{ num(list.versions) }} data version{{ list.versions === 1 ? "" : "s" }}} @else {<span class="muted">None yet</span>}</td>
                 <td class="muted">{{ list.latest ? "v" + list.latest.number + " · " + when(list.latest.createdAt) : "—" }}</td>
-            </tr>} @empty {<tr><td colspan="3" class="muted">No list yet. Create one on the List page.</td></tr>}</tbody></table>
+            </tr>} @empty {<tr><td colspan="3" class="muted">{{ view.listsQ ? "No list matches." : "No list yet. Create one on the List page." }}</td></tr>}</tbody></table>
+            @if (view.listsTotal > view.lists.length || view.listsOffset > 0) {<div class="pager xp-pager">
+                <span class="muted">{{ num(view.listsOffset + 1) }}–{{ num(view.listsOffset + view.lists.length) }} of {{ num(view.listsTotal) }} lists</span>
+                <button type="button" class="btn-ghost btn-small" data-lists-page="-1" [disabled]="view.listsOffset === 0" (click)="turnListsPage(-1)">‹ Previous</button>
+                <button type="button" class="btn-ghost btn-small" data-lists-page="1" [disabled]="view.listsOffset + view.lists.length >= view.listsTotal" (click)="turnListsPage(1)">Next ›</button>
+            </div>}
             </section>}} @else {<button type="button" class="btn-ghost xp-back-link" data-syn-back (click)="synBack()">Back to lists</button>
         <section class="table-card xp-card syn-head">
             <div class="syn-title">
                 <h2>{{ synList.name }}</h2>
-                <span class="muted">{{ num(s.versions.length) }} data version{{ s.versions.length === 1 ? "" : "s" }}</span>
+                <span class="muted">{{ num(s.versionsTotal) }} data version{{ s.versionsTotal === 1 ? "" : "s" }}</span>
                 <span class="spacer"></span>
                 <button type="button" class="btn-primary" data-syn-take [disabled]="s.busy" (click)="takeSynthesisVersion()">{{ s.busy ? "Reading the data…" : "Take a version now" }}</button>
             </div>
@@ -76,6 +87,7 @@
                 <label>After <select data-syn-after (change)="pickVersion('after', $any($event.target).value)">@for (version of s.versions; track version.id) {<option [value]="version.id" [selected]="version.id === s.after">v{{ version.number }} · {{ when(version.createdAt) }} · {{ num(version.records) }} records</option>}</select></label>
                 <a class="btn-ghost btn-small" [href]="xmlHref(s.before)" download>XML before</a>
                 <a class="btn-ghost btn-small" [href]="xmlHref(s.after)" download>XML after</a>
+                @if (s.versions.length < s.versionsTotal) {<button type="button" class="btn-ghost btn-small" data-syn-older (click)="showOlderVersions()">Show older versions ({{ num(s.versionsTotal - s.versions.length) }} more)</button>}
             </div>} @else {<p class="muted">{{ s.versions.length ? "One data version so far. Take another one after the data changes, then compare them here." : "No data version yet. Take one now; take another after the data changes, then compare them here." }}</p>}
         </section>
         @if (s.before && s.after && s.before === s.after) {<div class="banner">Choose two different versions.</div>}
@@ -123,12 +135,18 @@
             <div><div class="field-label">After</div><ng-container *ngTemplateOutlet="tree; context: { $implicit: d.after }"></ng-container></div>
         </div></section>}}}}} @else {@if (!view.lists) {<section class="table-card xp-card"><div class="queue-empty">Loading lists…</div></section>} @else {<section class="table-card xp-card">
             <p class="muted" style="padding:12px 16px 0">Export reads the list's current data from its table groups and stores it as a data version (or reuses the newest one when nothing changed), then lets you tick the subscribers who receive it.</p>
+            <div class="xp-toolbar"><input class="search" data-xp-find-lists placeholder="Find a list" aria-label="Find a list" [value]="view.listsQ" autocomplete="off" (input)="searchLists($any($event.target).value)"></div>
             <table><thead><tr><th>List</th><th>Newest data version</th><th></th></tr></thead>
             <tbody>@for (list of view.lists; track list.familyId) {<tr>
             <td><strong>{{ list.name }}</strong></td>
             <td class="muted">{{ list.latest ? "v" + list.latest.number + " · " + when(list.latest.createdAt) + " · " + num(list.latest.records) + " records" : "No data version yet" }}</td>
             <td class="actions"><button type="button" class="btn-primary btn-small" [attr.data-xp-export]="list.familyId" (click)="openExportLatest(list.familyId)">Export</button></td>
-        </tr>} @empty {<tr><td colspan="3" class="muted">No list yet. Create one on the List page.</td></tr>}</tbody></table>
+        </tr>} @empty {<tr><td colspan="3" class="muted">{{ view.listsQ ? "No list matches." : "No list yet. Create one on the List page." }}</td></tr>}</tbody></table>
+            @if (view.listsTotal > view.lists.length || view.listsOffset > 0) {<div class="pager xp-pager">
+                <span class="muted">{{ num(view.listsOffset + 1) }}–{{ num(view.listsOffset + view.lists.length) }} of {{ num(view.listsTotal) }} lists</span>
+                <button type="button" class="btn-ghost btn-small" data-lists-page="-1" [disabled]="view.listsOffset === 0" (click)="turnListsPage(-1)">‹ Previous</button>
+                <button type="button" class="btn-ghost btn-small" data-lists-page="1" [disabled]="view.listsOffset + view.lists.length >= view.listsTotal" (click)="turnListsPage(1)">Next ›</button>
+            </div>}
         </section>}}</div>}
 <ng-template #tree let-node>@if (!node) {<div class="muted">Not in this version.</div>} @else {<ul class="syn-tree">@for (entry of entries(node.values); track entry[0]) {<li><span class="muted">{{ entry[0] }}:</span> {{ entry[1] }}</li>}@for (entry of entries(node.tables); track entry[0]) {<li><strong>{{ entry[0] }}</strong> <span class="muted">({{ entry[1].length }})</span>
             <ul>@for (row of entry[1]; track $index) {<li>@if (row._id != null) {<span class="muted">id {{ row._id }}</span>}<ng-container *ngTemplateOutlet="tree; context: { $implicit: row }"></ng-container></li>}</ul></li>}</ul>}</ng-template>

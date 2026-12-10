@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnInit, TemplateRef, ViewChild, ViewEncapsulation, inject } from "@angular/core";
 import { NgTemplateOutlet } from "@angular/common";
 import { Screen } from "./screen";
+import { ListChoices } from "../core/list-choices";
 import { Family, HistoryEvent, historyEvents, listFamilies, statusPill, templateFamilies } from "./lists";
 import { Badges } from "../core/badges";
 import { Draft, DraftField } from "../core/state";
@@ -12,6 +13,7 @@ interface FilterEdit {
 
 /** Versions in the table at a time. */
 const LIST_PAGE = 25;
+const VERSION_PAGE = 25;
 
 function tableKey(table: unknown): string {
     return table ? String(table).toLowerCase() : "";
@@ -57,12 +59,11 @@ export class Templates extends Screen implements OnInit {
     protected async refresh(): Promise<void> {
         const familyId = this.state.templateDraft ? this.state.templateDraft.familyId : null;
         const [lists, page, versions, sources] = await Promise.all([
-            this.api.get("/api/lists"),
+            this.choices.load(),
             this.loadPage(),
             this.loadVersions(familyId),
             this.api.get("/api/format-templates/tables").catch(error => ({ error }))
         ]);
-        this.state.lists = lists;
         this.state.templatePage = page;
         this.state.listVersions = versions;
         this.sources = sources.error ? [] : sources;
@@ -79,9 +80,38 @@ export class Templates extends Screen implements OnInit {
         return this.api.get(`/api/format-templates/page?q=${encodeURIComponent(this.state.search["templates"])}&offset=${this.state.listOffset["templates"]}&limit=${LIST_PAGE}`);
     }
 
-    /** Every version of one list, newest first (none for a new list). */
-    private loadVersions(familyId: any): Promise<any[]> {
-        return familyId ? this.api.get(`/api/format-templates?familyId=${encodeURIComponent(familyId)}`) : Promise.resolve([]);
+    /**
+     * The newest versions of one list (a page), with its version in use even when that is older (none for a new list).
+     * {@code state.listVersionsTotal} is how many versions the list has; older ones are read on request.
+     */
+    private async loadVersions(familyId: any): Promise<any[]> {
+        if (!familyId) {
+            this.state.listVersionsTotal = 0;
+            this.state.listVersionsLoaded = 0;
+            return [];
+        }
+        const page = await this.api.get<any>(`/api/format-templates/versions?familyId=${encodeURIComponent(familyId)}&limit=${VERSION_PAGE}`);
+        this.state.listVersionsTotal = page.total;
+        this.state.listVersionsLoaded = page.versions.length;
+        const versions: any[] = page.versions;
+        if (page.inUse && !versions.some(item => item.id === page.inUse.id)) versions.push(page.inUse);
+        return versions;
+    }
+
+    /** The next older versions of the list being edited, for its history. */
+    async showOlderVersions(): Promise<void> {
+        const familyId = this.draft.familyId;
+        if (!familyId) return;
+        const page = await this.api.get<any>(`/api/format-templates/versions?familyId=${encodeURIComponent(familyId)}&offset=${this.state.listVersionsLoaded}&limit=${VERSION_PAGE}`);
+        if (familyId !== this.draft.familyId) return;
+        const known = new Set(this.state.listVersions.map((item: any) => item.id));
+        this.state.listVersions = [...this.state.listVersions, ...page.versions.filter((item: any) => !known.has(item.id))];
+        this.state.listVersionsLoaded += page.versions.length;
+        this.state.listVersionsTotal = page.total;
+    }
+
+    get olderVersions(): number {
+        return Math.max(0, (this.state.listVersionsTotal || 0) - (this.state.listVersionsLoaded || 0));
     }
 
     protected override afterLoad(): void {
@@ -104,7 +134,7 @@ export class Templates extends Screen implements OnInit {
             if (offset === this.state.listOffset["templates"] && search === this.state.search["templates"]
                 && (page.total !== before.total || shown(page.templates) !== shown(before.templates))) {
                 // A version was added: a list may be new too, for the menu.
-                if (page.total !== before.total) this.state.lists = await this.api.get("/api/lists");
+                if (page.total !== before.total) await this.choices.load();
                 this.state.templatePage = page;
             }
             if (familyId === this.draft.familyId && shown(versions) !== shown(this.state.listVersions)) this.state.listVersions = versions;
@@ -126,8 +156,12 @@ export class Templates extends Screen implements OnInit {
         return this.state.templateDraft!;
     }
 
+    /** The list menu: the first matches of the "Find a list" box, and the list being edited. */
+    readonly choices = new ListChoices(this.api, () => (this.state.templateDraft && this.state.templateDraft.familyId
+        ? { id: this.state.templateDraft.familyId, name: this.state.templateDraft.name } : null));
+
     get families(): Family[] {
-        return listFamilies(this.state.lists);
+        return this.choices.lists;
     }
 
     /** The list being edited, from its versions: the version in use and the newest, with their columns. */

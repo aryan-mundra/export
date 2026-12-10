@@ -18,10 +18,11 @@ export class AppState {
     openJobId: string | null = null;
     /** Approvals: the versions waiting for a List Owner, each with the version before it. */
     templates: any[] = [];
-    /** Every list, one row each (GET /api/lists): the list menus. */
-    lists: any[] = [];
     /** The List page: every version of the list being edited, and the page of versions in the table. */
     listVersions: any[] = [];
+    /** How many versions the list being edited has, and how many of them were read (the newest ones). */
+    listVersionsTotal = 0;
+    listVersionsLoaded = 0;
     templatePage: any = null;
     templateDraft: Draft | null = null;
     templateStep = "columns";

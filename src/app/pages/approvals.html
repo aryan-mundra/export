@@ -7,7 +7,12 @@
         <td>{{ subscriber.cftEndpoint || "" }}</td>
         <td><button class="btn-primary" type="button" [attr.data-endpoint]="subscriber.id" (click)="approveEndpoint(subscriber)">Approve endpoint</button></td>
     </tr>}</tbody>
-    </table></section>}
+    </table>
+        @if (endpointTotal > subscribers.length || endpointOffset > 0) {<div class="pager xp-pager">
+            <span class="muted">{{ num(endpointOffset + 1) }}–{{ num(endpointOffset + subscribers.length) }} of {{ num(endpointTotal) }} endpoints</span>
+            <button type="button" class="btn-ghost btn-small" data-endpoints-page="-1" [disabled]="endpointOffset === 0" (click)="turnEndpointPage(-1)">‹ Previous</button>
+            <button type="button" class="btn-ghost btn-small" data-endpoints-page="1" [disabled]="endpointOffset + subscribers.length >= endpointTotal" (click)="turnEndpointPage(1)">Next ›</button>
+        </div>}</section>}
         @if (pending.length) {<div class="approval-list">@for (template of pending; track template.id) {<article class="approval-card">
             <div class="approval-head">
                 <div>
@@ -20,7 +25,12 @@
             </div>
             @if (returned(template); as previous) {<p class="approval-note">Resubmitted after you asked: “{{ previous.reviewComment || "" }}”</p>}
             <ul class="approval-tables">@for (entry of tablesOf(template); track entry.table) {<li><strong>{{ entry.table }}</strong>: {{ columnsText(entry.fields) }}</li>}</ul>
-        </article>}</div>} @else {<section class="panel"><div class="empty">No lists are waiting for approval.</div></section>}}
+        </article>}</div>
+        @if (total > pending.length || offset > 0) {<div class="pager xp-pager">
+            <span class="muted">{{ num(offset + 1) }}–{{ num(offset + pending.length) }} of {{ num(total) }} waiting</span>
+            <button type="button" class="btn-ghost btn-small" data-approvals-page="-1" [disabled]="offset === 0" (click)="turnPage(-1)">‹ Previous</button>
+            <button type="button" class="btn-ghost btn-small" data-approvals-page="1" [disabled]="offset + pending.length >= total" (click)="turnPage(1)">Next ›</button>
+        </div>}} @else {<section class="panel"><div class="empty">No lists are waiting for approval.</div></section>}}
 <ng-template #decisionDialog>@if (decision; as copy) {
         <div class="modal-back" data-modal-close (click)="closeDecision($event)">
             <form class="modal decision-modal" id="decision-form" [attr.data-action]="copy.action" [attr.data-id]="copy.template.id" (submit)="submitDecision($event)">

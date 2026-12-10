@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, TemplateRef, ViewChild, ViewEncapsulation } from "@angular/core";
 import { Screen } from "./screen";
-import { Family, listFamilies, notApprovedText } from "./lists";
+import { ListChoices } from "../core/list-choices";
+import { Family, notApprovedText } from "./lists";
 import { SUBSCRIBER_MODES, SUBSCRIBER_NOTE, SUBSCRIBER_SCOPES, ownFormats } from "../core/format";
 
 const LIST_PAGE = 25;
@@ -30,8 +31,7 @@ export class Subscribers extends Screen implements OnInit {
     }
 
     protected async refresh(): Promise<void> {
-        [this.page, this.state.lists, this.state.formats] = await Promise.all([this.loadPage(),
-            this.api.get("/api/lists"), this.api.get("/api/subscribers/formats")]);
+        [this.page, this.state.formats] = await Promise.all([this.loadPage(), this.api.get("/api/subscribers/formats")]);
     }
 
     private loadPage(): Promise<any> {
@@ -56,8 +56,17 @@ export class Subscribers extends Screen implements OnInit {
         return this.state.search["subscribers"];
     }
 
+    /** The list menu of the edit dialog: the first matches of its "Find a list" box, and the subscriber's list. */
+    private picked: { id: any; name: string } | null = null;
+    readonly choices = new ListChoices(this.api, () => this.picked);
+
     get families(): Family[] {
-        return listFamilies(this.state.lists);
+        return this.choices.lists;
+    }
+
+    /** A list picked in the dialog's menu: kept in the menu while the search changes. */
+    pickList(select: HTMLSelectElement): void {
+        this.picked = select.value ? { id: select.value, name: select.selectedOptions[0].text } : null;
     }
 
     formatChoices(): string[] {
@@ -82,9 +91,16 @@ export class Subscribers extends Screen implements OnInit {
         }, 200);
     }
 
-    edit(subscriber: any): void {
+    async edit(subscriber: any): Promise<void> {
         if (!subscriber) return;
         this.editing = subscriber;
+        this.picked = subscriber.templateFamilyId ? { id: subscriber.templateFamilyId, name: subscriber.templateName || "" } : null;
+        this.choices.q = "";
+        try {
+            await this.choices.load();
+        } catch (error) {
+            this.toast.show((error as Error).message, "error");
+        }
         this.layers.openModal(this.editDialog);
     }
 

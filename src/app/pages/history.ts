@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, OnInit, ViewEncapsulati
 import { Screen } from "./screen";
 
 const LIST_PAGE = 25;
+const FILE_PAGE = 25;
 
 /** History: the sends, 25 a page, searchable; a send opens to show each subscriber's file. */
 @Component({
@@ -24,7 +25,27 @@ export class History extends Screen implements OnInit {
 
     protected async refresh(): Promise<void> {
         this.jobs = await this.loadJobs();
-        if (this.state.openJobId) this.jobDetail = await this.api.get("/api/jobs/" + this.state.openJobId);
+        if (this.state.openJobId) this.jobDetail = await this.loadDetail(this.state.openJobId);
+    }
+
+    /** Which files of the open send are listed: all, or only the failed ones; from which one. */
+    fileStatus = "";
+    fileOffset = 0;
+
+    /** One page of the open send's files (a send to thousands of subscribers has thousands of files). */
+    private loadDetail(id: string | number): Promise<any> {
+        return this.api.get(`/api/jobs/${id}?status=${this.fileStatus}&offset=${this.fileOffset}&limit=${FILE_PAGE}&auditLimit=1`);
+    }
+
+    async showFiles(status: string): Promise<void> {
+        this.fileStatus = status;
+        this.fileOffset = 0;
+        this.jobDetail = await this.loadDetail(this.state.openJobId!);
+    }
+
+    async turnFilePage(step: number): Promise<void> {
+        this.fileOffset = Math.max(0, this.fileOffset + step * FILE_PAGE);
+        this.jobDetail = await this.loadDetail(this.state.openJobId!);
     }
 
     private loadJobs(): Promise<any> {
@@ -57,7 +78,7 @@ export class History extends Screen implements OnInit {
             this.state.dashboardJson = snapshot;
             if (!changed && !busy) return;
             this.jobs = await this.loadJobs();
-            if (this.state.openJobId) this.jobDetail = await this.api.get("/api/jobs/" + this.state.openJobId);
+            if (this.state.openJobId) this.jobDetail = await this.loadDetail(this.state.openJobId);
         } catch {
             /* keep the current screen if a refresh fails */
         }
@@ -67,7 +88,11 @@ export class History extends Screen implements OnInit {
         if ((event.target as Element).closest("a")) return;
         const id = String(job.id);
         this.state.openJobId = String(this.state.openJobId) === id ? null : id;
-        if (this.state.openJobId) this.jobDetail = await this.api.get("/api/jobs/" + id);
+        if (this.state.openJobId) {
+            this.fileStatus = "";
+            this.fileOffset = 0;
+            this.jobDetail = await this.loadDetail(id);
+        }
     }
 
     async turnPage(step: number): Promise<void> {
@@ -95,7 +120,8 @@ export class History extends Screen implements OnInit {
 
     async retry(detail: any, file: any): Promise<void> {
         try {
-            this.jobDetail = await this.api.post(`/api/jobs/${detail.id}/files/${file.id}/retry`);
+            await this.api.post(`/api/jobs/${detail.id}/files/${file.id}/retry`);
+            this.jobDetail = await this.loadDetail(detail.id);
             this.jobs = await this.loadJobs();
             this.toast.show("File sent again", "success");
         } catch (error) {

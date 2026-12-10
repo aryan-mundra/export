@@ -15,6 +15,10 @@
         </tr>
         @if (isOpen(job)) {<tr><td colspan="8">@if (!jobDetail) {<div class="detail">Loading…</div>} @else {<div class="detail">
         @if (jobDetail.errorMessage) {<p class="error-text">{{ jobDetail.errorMessage }}</p>}
+        <div class="xp-quick">
+            <button type="button" class="btn-ghost btn-small" [class.on]="!fileStatus" data-files-status="" (click)="showFiles('')">All files ({{ num(jobDetail.totalSubscribers) }})</button>
+            <button type="button" class="btn-ghost btn-small" [class.on]="fileStatus === 'FAILED'" data-files-status="FAILED" [disabled]="!jobDetail.failedSubscribers" (click)="showFiles('FAILED')">Failed ({{ num(jobDetail.failedSubscribers) }})</button>
+        </div>
         <table class="detail-table">
             <thead><tr><th>Subscriber</th><th>Status</th><th>Records</th><th>File</th><th>Note</th><th></th></tr></thead>
             <tbody>@for (file of jobDetail.subscribers || []; track file.id) {<tr>
@@ -24,8 +28,13 @@
         <td>@if (file.fileName) {<a class="file-link" [href]="fileHref(jobDetail, file)">{{ file.fileName }}</a>} @else {—}</td>
         <td class="error-text">{{ file.errorMessage || "" }}</td>
         <td class="actions">@if (file.status === "FAILED") {<button class="btn-edit" type="button" [attr.data-retry]="jobDetail.id + ':' + file.id" (click)="retry(jobDetail, file)">Retry</button>}@if (file.status === "FAILED" && file.archiveFileName) {{{ " " }}}@if (file.archiveFileName) {<button class="btn-ghost" type="button" [attr.data-proof]="jobDetail.id + ':' + file.id" (click)="proof(jobDetail, file)">Check proof</button>}</td>
-    </tr>} @empty {<tr><td colspan="6" class="muted">Waiting for subscribers…</td></tr>}</tbody>
+    </tr>} @empty {<tr><td colspan="6" class="muted">{{ fileStatus ? "No failed file." : "Waiting for subscribers…" }}</td></tr>}</tbody>
         </table>
+        @if (jobDetail.fileTotal > jobDetail.subscribers.length) {<div class="pager xp-pager">
+            <span class="muted">{{ num(jobDetail.fileOffset + 1) }}–{{ num(jobDetail.fileOffset + jobDetail.subscribers.length) }} of {{ num(jobDetail.fileTotal) }} files</span>
+            <button type="button" class="btn-ghost btn-small" data-files-page="-1" [disabled]="jobDetail.fileOffset === 0" (click)="turnFilePage(-1)">‹ Previous</button>
+            <button type="button" class="btn-ghost btn-small" data-files-page="1" [disabled]="jobDetail.fileOffset + jobDetail.subscribers.length >= jobDetail.fileTotal" (click)="turnFilePage(1)">Next ›</button>
+        </div>}
     </div>}</td></tr>}}</tbody>
             </table>
             @if (!page.jobs.length) {<div class="empty">Nothing sent yet.</div>}
