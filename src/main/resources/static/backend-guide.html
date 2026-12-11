@@ -60,6 +60,11 @@ footer .sp{flex:1}
 .edge h3:first-child{margin-top:4px}
 .edge li{margin:5px 0}
 .edge pre{max-height:none;font-size:12px}
+.edge .body{overflow-y:scroll;min-height:0;scrollbar-width:auto;scrollbar-color:var(--green) var(--soft)}
+.edge .body::-webkit-scrollbar{width:12px}
+.edge .body::-webkit-scrollbar-track{background:var(--soft);border-radius:999px}
+.edge .body::-webkit-scrollbar-thumb{background:var(--green);border-radius:999px;border:3px solid var(--soft)}
+.edge .where{color:var(--muted);font-size:13px}
 .edge code{font:12.5px monospace;background:var(--soft);border-radius:5px;padding:1px 5px}
 </style>
 </head>
@@ -89,12 +94,12 @@ footer .sp{flex:1}
 </div></div>
 
 <div class="back" id="edgeback"><div class="pop edge" role="dialog" aria-modal="true" aria-labelledby="edgetitle">
-  <header><h2 id="edgetitle">Edge case points</h2><small>What a senior backend developer should know about the Export module: behaviour that is not obvious from the screens. Each point names where it lives in the code or the configuration.</small></header>
+  <header><h2 id="edgetitle">Edge case points</h2><small>Things about the Export module that you cannot see from the screens. Grey text says where to find it in the code or the settings.</small></header>
   <div class="body">
 
-<h3>1. How the gs_ source tables are discovered</h3>
+<h3>1. How the app finds the gs_ tables</h3>
 <ul>
-<li>There is no configuration file of tables. The groups are built from the source schema's primary and foreign keys, read from Oracle's catalog (<code>SourceConstraintRepository</code>), with this query (the schema is <code>export.source.schema</code>, env <code>REGLISS_SOURCE_SCHEMA</code>; empty means the connected user's own schema):
+<li>Nobody lists the tables in a file. The app asks Oracle which primary keys and foreign keys exist, and builds the groups from them. This is the query it runs:
 <pre>SELECT c.owner AS table_schema, c.table_name, cc.column_name, c.constraint_name,
        CASE c.constraint_type WHEN 'P' THEN 'PRIMARY KEY' ELSE 'FOREIGN KEY' END AS constraint_type,
        cc.position AS ordinal_position,
@@ -108,84 +113,88 @@ footer .sp{flex:1}
  WHERE c.constraint_type IN ('P', 'R')
    AND (c.owner = ? OR c.owner = UPPER(?))
    AND c.table_name NOT LIKE 'BIN$%'
- ORDER BY c.table_name, constraint_type, c.constraint_name, cc.position</pre></li>
-<li>The tables and their columns (names, types) come from the JDBC driver's metadata, <code>DatabaseMetaData.getTables</code> and <code>getColumns</code> (<code>SourceTableRepository</code>), which Oracle's driver answers from its <code>ALL_</code> catalog views. A table name is looked up as written, then in upper case, then in lower case.</li>
-<li>Both sources only show what the application user may read: a missing <code>SELECT</code> grant on a gs_ table makes it silently disappear from the List page (no error).</li>
-<li>Only tables whose name starts with <code>export.source.table-prefix</code> (default <code>gs_</code>, env <code>REGLISS_SOURCE_TABLE_PREFIX</code>, any case) are used. A foreign key to a table outside the prefix is ignored, as if it did not exist.</li>
-<li>Rules (<code>TableGroupBuilder</code>): a <b>root</b> (one group) is a table with a one-column primary key and no usable foreign key. A <b>related</b> table is one whose foreign key points at a table of the group, level by level. Ignored, with a warning in the log: foreign keys of several columns, foreign keys into another schema, foreign keys that do not point at a primary or unique key, and a table's foreign key to itself.</li>
-<li>A table that could belong to two groups goes to the first one only (groups are built in table-name order).</li>
-<li>The catalog result is cached for <code>export.source.cache-seconds</code> (60 s): a new table, column or key appears on the List page within a minute, without a restart.</li>
-<li>The source tables are only ever read. Nothing in the module writes to them.</li>
+ ORDER BY c.table_name, constraint_type, c.constraint_name, cc.position</pre>
+In short: “give me every primary key and foreign key of this schema, and for each foreign key, the column it points to”. <span class="where">SourceConstraintRepository. The schema is the setting export.source.schema (REGLISS_SOURCE_SCHEMA); if empty, the app user's own schema.</span></li>
+<li>The column names and types come from the JDBC driver (<code>getTables</code>, <code>getColumns</code>), which reads the same Oracle catalog. <span class="where">SourceTableRepository</span></li>
+<li>The app only sees tables it is allowed to read. If the DBA forgets to give SELECT on a gs_ table, that table just disappears from the List page. There is no error message.</li>
+<li>Only tables whose name starts with <code>gs_</code> are used. A foreign key pointing to a table without <code>gs_</code> is ignored. <span class="where">export.source.table-prefix (REGLISS_SOURCE_TABLE_PREFIX)</span></li>
+<li>A table becomes a group (like Person or Entity) when its primary key is one column and it points to no other table. Tables that point to it with a foreign key are added under it, level by level. <span class="where">TableGroupBuilder</span></li>
+<li>Some foreign keys are skipped (a warning is written in the log): keys of two or more columns, keys to another schema, keys that do not point to a primary or unique key, and a table pointing to itself.</li>
+<li>If a table could belong to two groups, it only goes in the first one (groups are made in alphabetical order).</li>
+<li>The app remembers the tables for 60 seconds. A new table or column shows up within a minute, without a restart. <span class="where">export.source.cache-seconds</span></li>
+<li>The app never writes to the gs_ tables. It only reads them.</li>
 </ul>
 
-<h3>2. Reading the source data</h3>
+<h3>2. Reading the data from the gs_ tables</h3>
 <ul>
-<li>Root rows are read 500 at a time in key order with keyset paging (<code>WHERE key &gt; ? ORDER BY key FETCH FIRST 500 ROWS ONLY</code>), never with OFFSET. Related rows are read with <code>WHERE fk IN (…)</code>, 500 values per query, and only for the tables the list uses (<code>GroupRecordRepository</code>).</li>
-<li>Oracle does not index foreign keys automatically. Without an index on each foreign-key column of the source tables, every batch scans the whole child table: ask the DBAs to check this first when a take is slow.</li>
-<li>Filters compare <code>TRIM(CAST(column AS VARCHAR2(4000)))</code> (a CLOB on its first 1000 characters). This cannot use an index on the column. An empty or blank value is NULL in Oracle, so it can never be chosen as a filter value.</li>
-<li>A filter on a related table keeps only the records that have at least one matching related row (<code>EXISTS</code>): records without such a row are left out entirely.</li>
-<li>A filter offers at most 200 distinct values at a time (narrowed by a search text) and keeps at most 500 chosen values per column, each at most 1,000 characters. The preview shows 20 records per group by default, 100 at most.</li>
-<li>The record key is stored as text (<code>record_key</code>, trimmed). Records are therefore ordered as text in the XML, the CSV and Synthesis: key <code>10</code> comes before <code>9</code>.</li>
-<li>The root key must be unique: a take that finds the same key twice in a group fails with “Group … has key … twice”.</li>
-<li>Every connection starts with <code>ALTER SESSION SET NLS_SORT = BINARY NLS_COMP = BINARY …</code> (<code>spring.datasource.hikari.connection-init-sql</code>), so sorting and comparing are the same whatever the database's language settings. Rows come back 500 per round trip (fetch size).</li>
+<li>Records are read 500 at a time, in key order. Related rows are read 500 parents at a time with <code>IN (…)</code>. Only the tables the list uses are read. <span class="where">GroupRecordRepository</span></li>
+<li>Oracle does not create indexes on foreign keys by itself. If a gs_ child table has no index on its foreign key, every batch reads the whole table. When a take is slow, check this first with the DBA.</li>
+<li>Filters compare values as trimmed text. Because of that, Oracle cannot use an index for the filter. Also, Oracle treats an empty text as NULL, so “empty” can never be picked as a filter value.</li>
+<li>A filter on a child table (for example “country = IN” on addresses) drops the whole record when none of its child rows match.</li>
+<li>Limits: a filter shows at most 200 values at a time (type to search for more). You can keep at most 500 values per column, each up to 1,000 characters. The preview shows 20 records per group (100 at most).</li>
+<li>Record keys are kept as text. So they are sorted like text in the XML, the CSV and Synthesis: key 10 comes before key 9.</li>
+<li>Each record key must appear only once in a group. If the same key comes twice, the take stops with an error.</li>
+<li>Every database connection is set to the same sorting rules (binary), so results come out in the same order on every database. <span class="where">spring.datasource.hikari.connection-init-sql</span></li>
 </ul>
 
 <h3>3. Taking a data version</h3>
 <ul>
-<li>A take runs inside the HTTP request (it is not a background job): on a large list the <code>POST /api/data-versions</code> call can last minutes. A proxy or load balancer with a shorter timeout cuts the browser off, but the server finishes the take anyway.</li>
-<li>It uses the list version in use, or the newest version when none is approved yet.</li>
-<li>Every record is first written to a working file in the server's temp folder (<code>java.io.tmpdir</code>), so that folder needs free space of about the size of the whole version's JSON. The file is deleted at the end.</li>
-<li>Fingerprint: SHA-256 of the layout and of every (group, key, record hash). If it equals the newest version's, nothing is stored and the newest version is returned with <code>created: false</code>: no version number is used.</li>
-<li>Storing locks the list's row (<code>SELECT … FOR UPDATE</code> on <code>ver_export_list</code>): one take per list at a time; different lists can be taken in parallel. It checks the fingerprint again after taking the lock.</li>
-<li>Only the key and hash of each record go to the staging table <code>ver_export_data_stage</code> (a global temporary table, emptied at commit, each session sees only its own rows). Changed and removed records get <code>end_version</code>; only new and changed records are written, their JSON read back from the working file.</li>
-<li>A record's content is stored once for the run of versions that hold it (<code>first_version</code> to <code>end_version</code>). A column that changes on every take (a “last updated” timestamp) makes every record count as changed, and storage then grows by the full list on each take: leave such columns out of lists.</li>
+<li>A take runs while the browser waits. It is not a background job. On a big list this can take minutes. If a proxy in between gives up earlier, the browser shows an error, but the server still finishes the take.</li>
+<li>The take uses the approved version of the list. If none is approved yet, it uses the newest version.</li>
+<li>While taking, the app writes all records to a temporary file on the server, then deletes it. The server's temp folder needs enough free space for the whole list.</li>
+<li>If the data has not changed since the last version, nothing is saved and the last version is shown again (“created: false”). This is checked with one fingerprint, not record by record.</li>
+<li>Only one take of the same list can run at a time (the list's row is locked). Two different lists can be taken at the same time.</li>
+<li>Only new and changed records are saved. Unchanged records are not copied again, so a new version costs space only for what changed. <span class="where">ver_export_data_record (first_version, end_version)</span></li>
+<li>Warning: if a list includes a column that changes every time (like “last updated”), every record looks changed, and each take saves the whole list again. Leave such columns out of lists.</li>
 </ul>
 
 <h3>4. Synthesis (comparing two versions)</h3>
 <ul>
-<li>The summary of a pair of versions is worked out the first time it is opened and saved in <code>ver_export_synthesis</code> as JSON. Versions never change, so it stays true; it is never recomputed. The first opening reads every changed record of both versions (about 3 s for 5,000 changes in 500,000 records); later ones are instant.</li>
-<li>Records are matched on (group, key) and compared by hash: unchanged records are never read.</li>
-<li>The records pager takes its total from the saved summary when no key text is typed. The page itself still joins the two versions on every request (about 2.5 s on 500,000 records).</li>
+<li>The first time you compare two versions, the app works out the summary and saves it. Next time it is instant. Versions never change, so the saved summary stays correct. <span class="where">ver_export_synthesis</span></li>
+<li>The first time can take a few seconds on big lists (about 3 s for 5,000 changes in 500,000 records).</li>
+<li>Unchanged records are never read: the app compares a short fingerprint (hash) of each record.</li>
+<li>The table of records under the summary still compares the two versions on every page (about 2.5 s on 500,000 records).</li>
 </ul>
 
-<h3>5. Sending</h3>
+<h3>5. Sending files</h3>
 <ul>
-<li>A send is protected by a review: <code>/send/review</code> returns a SHA-256 of the version (id, number, records) and of every recipient with its endpoint. <code>/send</code> recomputes it and answers 409 “The review is out of date” if anything changed in between.</li>
-<li>Sends run in the background on the <code>taskExecutor</code> pool: 2 threads, up to 100 queued, 6 at most. A Spring pool only grows past its 2 core threads when the queue is full, so in practice <b>2 sends run at a time</b> and the others wait; past 106 the send is refused.</li>
-<li>One file per subscriber and format (XML and/or CSV): a subscriber with both gets two files. Each format is built once from the stored records and copied for every subscriber.</li>
-<li>Delivery: <code>export.delivery.mock</code> is <b>true by default</b> and only simulates delivery (a fake tracking id). Production must set it to <code>false</code>: the real adapter POSTs the file to the subscriber's endpoint, with <code>export.delivery.timeout-minutes</code> (60). Each file gets 2 attempts.</li>
-<li>Files are written to <code>export.storage.directory</code> (<code>data/exports</code>, one folder per data version), as <code>.part</code> files renamed when complete, and archived. The proof check compares the archive's SHA-256 with the hash recorded at delivery.</li>
-<li>A retry rebuilds the file from the database in its own format (it does not reuse the first file), then recounts the send's files with count queries.</li>
-<li>Recovery at start-up (<code>InterruptedExportRecovery</code>, <code>export.recover-interrupted</code>, on by default): sends left PENDING or IN_PROGRESS by a stop are marked FAILED (“Interrupted…”, retryable) and leftover <code>.part</code> files are deleted.</li>
-<li>The signed-in user is carried into the background thread (<code>DelegatingSecurityContextAsyncTaskExecutor</code>), so audit lines name who started the send.</li>
+<li>Before sending, the page asks for a “review code”. If someone changed a subscriber or the version in the meantime, the send is refused with “The review is out of date”, and you review again.</li>
+<li>Only 2 sends run at the same time. Others wait in a queue (up to 100). More than that are refused. <span class="where">taskExecutor in ExportApplication</span></li>
+<li>Each subscriber gets one file per format. A subscriber with XML and CSV gets two files. Each format's file is built only once and copied for everyone.</li>
+<li><b>Important:</b> by default the delivery is only simulated. Nothing really leaves the server. For real delivery, set <code>export.delivery.mock=false</code>. Then the file is sent to the subscriber's endpoint, with 2 tries and a 60-minute timeout.</li>
+<li>Files are saved under <code>data/exports</code>, one folder per data version. A file is written as <code>.part</code> first and renamed only when complete, so a half-written file is never sent. <span class="where">export.storage.directory</span></li>
+<li>“Check proof” compares the fingerprint of the archived file with the one saved at delivery.</li>
+<li>“Retry” builds the file again from the database. It does not reuse the old file.</li>
+<li>If the server stops in the middle of a send, at the next start that send is marked FAILED, so you can retry it. Half-written files are deleted. <span class="where">InterruptedExportRecovery, export.recover-interrupted</span></li>
+<li>The audit log still shows who started a send, even though the send runs in the background.</li>
 </ul>
 
-<h3>6. Roles and security</h3>
+<h3>6. Users, roles and security</h3>
 <ul>
-<li>Users exist only in <code>ver_export_user</code> and are added with <code>db/oracle/create-user.sql</code> (BCrypt hashes). Nothing creates users at start-up and there is no sign-up.</li>
-<li>A List Owner (APPROVER) may only call: <code>GET /api/auth/me</code>, <code>/api/format-templates/waiting</code>, <code>/counts</code>, <code>/api/subscribers/page?endpointStatus=PENDING</code>, sign out, approve / reject / request changes, and approve an endpoint (<code>SecurityConfig.ownerMayCall</code>). Everything else answers 403.</li>
-<li>A List Owner cannot decide a version they submitted themselves (“Another List Owner must review it”).</li>
-<li>Sessions are kept in the server's memory (no Spring Session): with several instances behind a load balancer, use sticky sessions, and turn <code>export.recover-interrupted</code> off on all but one instance.</li>
-<li>CSRF protection is off; the session cookie is HttpOnly and SameSite=Lax. Set <code>REGLISS_COOKIE_SECURE=true</code> behind HTTPS, and <code>REGLISS_CORS_ORIGINS</code> to the frontend's address.</li>
-<li>The database password only comes from <code>REGLISS_DB_PASSWORD</code>; it is never in a file.</li>
+<li>Users are added only with a SQL script (<code>db/oracle/create-user.sql</code>). There is no sign-up page. Passwords are stored as BCrypt hashes, never in clear.</li>
+<li>A List Owner can only see Approvals: approve, reject, send back, and approve new delivery endpoints. Any other call gets “403 Forbidden”. <span class="where">SecurityConfig.ownerMayCall</span></li>
+<li>A List Owner cannot approve a version they created themselves. Another List Owner must do it.</li>
+<li>Sign-ins are kept in the server's memory. If you run two servers behind a load balancer, use “sticky sessions”, and turn <code>export.recover-interrupted</code> off on all servers but one.</li>
+<li>Behind HTTPS, set <code>REGLISS_COOKIE_SECURE=true</code>. Set <code>REGLISS_CORS_ORIGINS</code> to the frontend's address.</li>
+<li>The database password only comes from the environment variable <code>REGLISS_DB_PASSWORD</code>. It is never written in a file.</li>
 </ul>
 
-<h3>7. Data rules in the database</h3>
+<h3>7. Rules in the database</h3>
 <ul>
-<li>Nothing is ever deleted (no retention, no purge job), except a subscriber that was never used. A subscriber with any send or delivery can only be deactivated. Data versions, sends, audit lines, saved summaries and the export files on disk only grow.</li>
-<li>List names are unique whatever the case (<code>ux_ver_export_list_name</code> on <code>LOWER(name)</code>). A list has at most one version in use (<code>ux_ver_export_template_active</code>, a function index).</li>
-<li>A subscriber with an endpoint already approved for another subscriber is approved at once; a new endpoint waits for a List Owner and the subscriber stays inactive until then.</li>
-<li>Timestamps are written with <code>LocalDateTime.now()</code>: the server's time zone, with no zone stored. Keep every instance on the same time zone.</li>
-<li>Identifiers are at most 30 characters, so the schema also runs on Oracle 12.2 to 19c. Upgrades of an existing database are the numbered scripts in <code>db/oracle/upgrade</code>; a new database only needs <code>ver-export-schema.sql</code>.</li>
+<li>Nothing is ever deleted: data versions, sends, audit lines, saved summaries and export files keep growing. The only thing that can be deleted is a subscriber that never received anything. Otherwise you can only deactivate it.</li>
+<li>Two lists cannot have the same name, even with different capital letters. A list has only one version in use at a time. The database itself checks both.</li>
+<li>A new delivery endpoint must be approved by a List Owner. Until then the subscriber is inactive. If the same endpoint is already approved for another subscriber, it is approved at once.</li>
+<li>Dates and times are saved in the server's local time, without the time zone. Keep all servers on the same time zone.</li>
+<li>Table and index names are at most 30 characters, so the schema also works on older Oracle (12.2 to 19c). To update an existing database, run the numbered scripts in <code>db/oracle/upgrade</code>. A new database only needs <code>ver-export-schema.sql</code>.</li>
 </ul>
 
-<h3>8. Paging and the screens</h3>
+<h3>8. Pages, paging and refresh</h3>
 <ul>
-<li>Every endpoint that can return many rows is paged: <code>offset</code> and <code>limit</code> (default 25, clamped to 1–100, see <code>OffsetPage</code>), with a <code>total</code>. Paging uses OFFSET, so a very deep page costs more than the first one.</li>
-<li>List menus load the first 50 lists and narrow with a “Find a list” box; the send page loads 10 subscribers a page, and “Select all” uses <code>/api/subscribers/ids</code> (ids only).</li>
-<li>Automatic refresh, only while the screen is open: Dashboard and History every 15 s (every 2 s while a send is running), Approvals and the List page every 15 s. Each Dashboard refresh runs a few <code>COUNT</code>s and reads the 10 latest sends.</li>
-<li>The loading bar shows when a call takes more than 2 s. Its percentage is an estimate (the server does not report progress); automatic refreshes never show it.</li>
-<li>Searches use <code>LOWER(column) LIKE '%text%'</code>: no index helps, which is fine at today's volumes (lists, subscribers, sends).</li>
+<li>Any list of rows is loaded one page at a time: 25 by default, 100 at most. Going to a very far page is a bit slower than the first page. <span class="where">OffsetPage</span></li>
+<li>List menus show the first 50 lists, with a “Find a list” box for the rest. The send page shows 10 subscribers per page. “Select all” only loads their ids, not every row.</li>
+<li>Screens refresh by themselves, only while they are open: Dashboard and History every 15 seconds (every 2 seconds while a send is running), Approvals and the List page every 15 seconds. A Dashboard refresh is cheap: a few counts and the 10 latest sends.</li>
+<li>The loading bar appears when something takes more than 2 seconds. Its percentage is a guess, because the server does not say how far it is. Automatic refreshes never show it.</li>
+<li>Search boxes use <code>LIKE '%text%'</code>, which cannot use an index. That is fine for the number of lists, subscribers and sends we have today.</li>
 </ul>
 
   </div>
