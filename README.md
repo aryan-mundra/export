@@ -11,7 +11,8 @@ The screens look and behave as the page the backend used to serve: same markup, 
 
 ## Run it
 
-Needs Node.js 22 (or a newer LTS) and the backend running on `http://localhost:8082`.
+Needs Node.js 22.22.3 or later in 22.x, 24.15.0 or later in 24.x, or 26+ (what Angular 22 accepts; also in
+`package.json` `engines` and `.nvmrc`), and the backend running on `http://localhost:8082`.
 
 ```bash
 npm ci
@@ -24,8 +25,16 @@ Sign in with an account created in the backend's database (backend: `docs/oracle
 ## Build and deploy
 
 ```bash
+npm ci               # exactly the versions of package-lock.json
 npm run build        # dist/export-frontend/browser
 ```
+
+The build needs no internet access beyond the npm registry (an internal mirror works: `npm config set registry …`).
+The fonts (Outfit, Source Sans 3) are loaded by the browser from Google Fonts at run time, as the old page did; if
+users cannot reach Google, the page falls back to the system font and still works.
+
+The output is static files. Hash routing (`#/export`) means the web server needs no rewrite rule. To serve the app
+under a sub-path, build with `npx ng build --base-href /export/`.
 
 Serve `dist/export-frontend/browser` and the backend **on one origin**, for example behind a reverse proxy that sends
 `/api/` to the backend and everything else to these files. The session is the backend's `JSESSIONID` cookie
