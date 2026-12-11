@@ -1,19 +1,12 @@
 -- SAMPLE SOURCE TABLES (gs_…) FOR A LOCAL TEST DATABASE. Not for UAT or production.
 --
--- Creates a schema GS_DEMO in XEPDB1 with 6 sample GS_ tables (persons, entities, list group names) and their data,
--- and lets EXPORT_APP read them. The backend then runs with REGLISS_SOURCE_SCHEMA=GS_DEMO.
+-- Creates 6 sample GS_ tables (persons, aliases, addresses, entities, entity addresses, list group names) with their
+-- data in the EXPORT_APP schema itself, next to the VER_EXPORT_ tables: one connection for everything.
+-- The backend then reads them from its own schema: leave REGLISS_SOURCE_SCHEMA empty (or set it to EXPORT_APP).
+-- (In UAT and production the GS_ tables stay in REGLISS's own schema, and EXPORT_APP only gets SELECT on them.)
 --
--- Run ONCE, in SQL Developer, in the "regliss" connection (SYSTEM): open this file, pick "regliss" in the
--- connection menu at the top right, press Ctrl+A then F5 (Run Script).
--- Needs the EXPORT_APP user to exist already.
-
-ALTER SESSION SET CONTAINER = XEPDB1;
-
--- The schema that holds the sample tables (nobody signs in as it).
-CREATE USER gs_demo NO AUTHENTICATION QUOTA UNLIMITED ON users;
-
--- The tables below are created in GS_DEMO.
-ALTER SESSION SET CURRENT_SCHEMA = gs_demo;
+-- Run ONCE, in SQL Developer, in the "export_app" connection: open this file, pick "export_app" in the connection menu
+-- at the top right, press Ctrl+A then F5 (Run Script). Results are in the "Script Output" tab.
 
 CREATE TABLE gs_person (person_id INT PRIMARY KEY, full_name VARCHAR(80), birth_year INT, nationality VARCHAR(2));
 CREATE TABLE gs_person_alias (alias_id INT PRIMARY KEY, person_id INT REFERENCES gs_person (person_id), alias_name VARCHAR(80));
@@ -269,16 +262,6 @@ INSERT INTO gs_listgroupname VALUES (5, 'Watchlist FR');
 
 COMMIT;
 
--- EXPORT_APP may read them (the module only ever reads the GS_ tables).
-GRANT SELECT ON gs_demo.gs_person TO export_app;
-GRANT SELECT ON gs_demo.gs_person_alias TO export_app;
-GRANT SELECT ON gs_demo.gs_person_address TO export_app;
-GRANT SELECT ON gs_demo.gs_entity TO export_app;
-GRANT SELECT ON gs_demo.gs_entity_address TO export_app;
-GRANT SELECT ON gs_demo.gs_listgroupname TO export_app;
-
-ALTER SESSION SET CURRENT_SCHEMA = system;
-
--- Check: 6 tables, about 60 persons.
-SELECT table_name FROM all_tables WHERE owner = 'GS_DEMO' ORDER BY table_name;
-SELECT COUNT(*) AS persons FROM gs_demo.gs_person;
+-- Check: 6 tables, 60 persons.
+SELECT table_name FROM user_tables WHERE table_name LIKE 'GS\_%' ESCAPE '\' ORDER BY table_name;
+SELECT COUNT(*) AS persons FROM gs_person;
