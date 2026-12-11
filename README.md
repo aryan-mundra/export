@@ -61,16 +61,3 @@ set-up.
 * `core/` holds the API client (session cookie; a 401 shows the sign-in screen), the toast, the session, the sidebar
   counts and the refresh timer (Dashboard and History: every 2 s while a send runs, else 15 s; List and Approvals:
   15 s).
-
-## Tests
-
-End-to-end tests (Playwright, `e2e/`) run against the running backend and this app:
-
-```bash
-npm start &
-E2E_MAKER=maker E2E_MAKER_PASSWORD=... E2E_APPROVER=approver E2E_APPROVER_PASSWORD=... npm run e2e
-```
-
-They need one MAKER and one APPROVER account and a source schema with at least one table group. They create every
-other piece of data they use (lists, subscribers, versions, sends) with unique names, through the API.
-`E2E_BASE_URL` and `E2E_API_URL` change the addresses (defaults `http://localhost:4200` and `http://localhost:8082`).
