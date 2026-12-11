@@ -51,6 +51,11 @@ other call needs it. CSRF protection is off (the cookie is `SameSite=Lax` and `H
 
 Every endpoint that can return many rows is paged (`offset`, `limit`; default 25, at most 100) and answers a `total`: lists, list versions, waiting versions, data versions, subscribers, sends, and the files and audit lines of one send. There is no call that returns every row.
 
+## Guides
+
+* `src/main/resources/static/backend-guide.html`: the backend guide (API flows and edge case points), served at `/` when the backend runs.
+* `docs/angular-guide.html`: the frontend (`frontend` branch) explained for a Java developer; open the file in a browser.
+
 ## API explorer
 
 Open `http://localhost:8082/` (no sign-in needed to see the page; the application inside it asks for one). It shows the
