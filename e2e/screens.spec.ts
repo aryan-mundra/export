@@ -40,6 +40,12 @@ test("approvals: the approver lands on Approvals; a reason needs at least 10 cha
     await signIn(page, APPROVER);
     await expect(page).toHaveURL(/#\/approvals$/);
     const card = page.locator(".approval-card", { hasText: name });
+    // Waiting versions come 25 a page, oldest first: the new one may be on a later page.
+    await expect(page.locator(".approval-card").first()).toBeVisible();
+    while (!(await card.isVisible()) && await page.locator('[data-approvals-page="1"]').isEnabled()) {
+        await page.click('[data-approvals-page="1"]');
+        await page.waitForTimeout(300);
+    }
     await expect(card).toBeVisible();
     await expect(page.locator('.nav [data-page="approvals"] .nav-badge')).toBeVisible();
     await card.locator('[data-decide="request-changes"]').click();
@@ -57,6 +63,8 @@ test("approvals: the approver lands on Approvals; a reason needs at least 10 cha
     const makerPage = await other.newPage();
     await signIn(makerPage, MAKER);
     await makerPage.goto("/#/templates");
+    await makerPage.fill("[data-find-list]", name); // menus show the first 50 lists: find this one
+    await expect(makerPage.locator("#template-pick option", { hasText: name })).toHaveCount(1);
     await makerPage.selectOption("#template-pick", { label: name });
     await expect(makerPage.locator(".review-callout.warn")).toContainText("Please add the name column.");
     await other.close();
@@ -124,6 +132,8 @@ test("subscribers: add, search, edit and delete", async ({ page }) => {
     await signIn(page, MAKER);
     await page.goto("/#/subscribers/new");
     await page.fill('#add-form [name="name"]', name);
+    await page.fill("#add-form [data-find-list]", list.name); // menus show the first 50 lists: find this one
+    await expect(page.locator(`#add-form [name="templateId"] option[value="${list.familyId}"]`)).toHaveCount(1);
     await page.selectOption('#add-form [name="templateId"]', String(list.familyId));
     await page.selectOption('#add-form [name="scope"]', "PFA");
     await page.fill('#add-form [name="cftEndpoint"]', "http://cft.local/inbox/new-" + RUN);
@@ -203,6 +213,7 @@ test("synthesis: compare two versions, filter the changes, page by 50", async ({
     await signIn(page, MAKER);
     await page.goto("/#/export");
     await page.click('[data-xp-tab="synthesis"]');
+    await page.fill("[data-xp-find-lists]", listName); // lists come 25 a page: find this one
     await page.locator("[data-syn-list]", { hasText: listName }).click();
     await expect(page.locator(".syn-head p.muted")).toContainText("One data version so far.");
     await page.click("[data-syn-take]");
@@ -287,6 +298,8 @@ test("list and subscribers tables: 25 a page, searched in the database", async (
     await page.fill('[data-search="templates"]', "no such list " + RUN);
     await expect(page.locator(".table-card .empty")).toHaveText("No list matches.");
     // The menu still holds every list, and picking one loads its newest version into the editor.
+    await page.fill("[data-find-list]", prefix + " 07"); // menus show the first 50 lists: find this one
+    await expect(page.locator("#template-pick option", { hasText: prefix + " 07" })).toHaveCount(1);
     await page.selectOption("#template-pick", { label: prefix + " 07" });
     await expect(page.locator(".template-card h2")).toHaveText("Edit " + prefix + " 07");
 
