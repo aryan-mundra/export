@@ -7,3 +7,4 @@ data/
 .project
 .settings/
 .DS_Store
+.claude/
