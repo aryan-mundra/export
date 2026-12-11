@@ -38,7 +38,8 @@ name has at most 30 characters, so the script also runs on Oracle 19c (the oldes
 | `ver_export_template_filter` | value kept for a column | list version, table, column and one chosen value (several rows per column) |
 | `ver_export_data_version` | data version | list, number, fingerprint, records per group, layout (groups, tables, XML names) |
 | `ver_export_data_record` | content of a record, for the run of versions that hold it | list, group, key, first version, end version (empty while current), content hash, the nested record as JSON |
-| `ver_export_data_stage` | record of the version being taken (temporary, per transaction) | group, key, content hash, JSON |
+| `ver_export_data_stage` | key of a record of the version being taken (temporary, per transaction) | group, key, content hash, line in the take's working file |
+| `ver_export_synthesis` | the Synthesis summary of two versions, saved the first time it is worked out | newer version, older version, the summary as JSON |
 | `ver_export_job` | send | the data version sent, to whom, by whom, status and counters |
 | `ver_export_job_subscriber` | subscriber file of a send | status, format (XML or CSV), records, file and archive paths, error, retries |
 | `ver_export_delivery` | delivery attempt | file hash, record count, CFT tracking id, archive path, status |
@@ -63,11 +64,15 @@ taking a version when nothing changed returns the newest one and stores nothing.
 
 A record's content is stored once for the whole run of versions that hold it: `first_version` is the first of them,
 `end_version` the first version without it (empty while the newest version holds it). Version N is every record with
-`first_version <= N` and `end_version` empty or above N. Taking a new version stages its records in
-`ver_export_data_stage`, then, in one transaction with the list locked: the current records that are gone or changed
-get `end_version` = N, and the new or changed ones are inserted with `first_version` = N. Unchanged records are not
+`first_version <= N` and `end_version` empty or above N. Taking a new version writes its records to a working
+file and stages only their keys and hashes in `ver_export_data_stage`; then, in one transaction with the list locked:
+the current records that are gone or changed get `end_version` = N, and the new or changed ones are inserted with
+`first_version` = N, their documents read from the working file. Unchanged records are not
 written, so a version costs space for what changed only.
 
 Measured on 500,000 records (Oracle 23ai Free, one machine): the first version takes 277 MB (it took 458 MB as a full
 copy with CLOB documents); a second version with 1% of the records changed adds 5,000 rows (a full copy added 458 MB),
 and is taken in 19 s.
+Staging only keys and hashes (and writing documents for new and changed records only) brought that second take to
+about 12 s on the same data (14–16 s before), with the first take unchanged (about 20–24 s). A Synthesis summary of
+two versions takes about 3 s the first time, then about 0.04 s, since it is saved.

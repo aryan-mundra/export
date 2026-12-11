@@ -11,9 +11,13 @@ import com.bnpp.export.model.DataVersion;
 import com.bnpp.export.model.RecordChange;
 import com.bnpp.export.model.VersionLayout;
 import com.bnpp.export.repository.DataVersionRepository;
+import com.bnpp.export.repository.SynthesisRepository;
 import com.bnpp.export.service.DataVersionService;
 import com.bnpp.export.service.SynthesisService;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -22,11 +26,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 
 /**
  * Implementation of {@link SynthesisService}.
+ *
+ * <p>A summary is worked out once per pair of versions and saved (ver_export_synthesis): versions never change once
+ * stored. The record pages then take their totals from it when no search text is given.
  *
  * <p>Records are matched on (group, key). Added, removed, changed and unchanged records are counted in SQL (equal
  * hashes mean equal records, so unchanged records are never read). What changed inside a record comes from comparing
@@ -42,12 +50,16 @@ public class SynthesisServiceImpl implements SynthesisService {
     private static final String ROW_ADDED = "ROW_ADDED";
     private static final String ROW_REMOVED = "ROW_REMOVED";
 
+    private static final ObjectMapper JSON = JsonMapper.builder().build();
+
     private final DataVersionService dataVersions;
     private final DataVersionRepository repository;
+    private final SynthesisRepository summaries;
 
-    public SynthesisServiceImpl(DataVersionService dataVersions, DataVersionRepository repository) {
+    public SynthesisServiceImpl(DataVersionService dataVersions, DataVersionRepository repository, SynthesisRepository summaries) {
         this.dataVersions = dataVersions;
         this.repository = repository;
+        this.summaries = summaries;
     }
 
     // ------------------------------------------------------------------ summary
@@ -59,6 +71,34 @@ public class SynthesisServiceImpl implements SynthesisService {
         if (!after.familyId().equals(before.familyId())) {
             throw new BadRequestException("Choose two versions of the same list");
         }
+        Optional<SynthesisSummaryResponse> saved = saved(afterId, beforeId);
+        if (saved.isPresent()) {
+            return saved.get();
+        }
+        SynthesisSummaryResponse summary = compute(after, before);
+        try {
+            summaries.save(afterId, beforeId, JSON.writeValueAsString(summary));
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Could not save the summary", ex);
+        }
+        return summary;
+    }
+
+    /** The summary saved for these two versions, if any (one that cannot be read is worked out again). */
+    private Optional<SynthesisSummaryResponse> saved(Long afterId, Long beforeId) {
+        return summaries.find(afterId, beforeId).flatMap(json -> {
+            try {
+                return Optional.of(JSON.readValue(json, SynthesisSummaryResponse.class));
+            } catch (JacksonException ex) {
+                return Optional.empty();
+            }
+        });
+    }
+
+    /** Works out the summary: counts in SQL, then what changed inside each changed record. */
+    private SynthesisSummaryResponse compute(DataVersion after, DataVersion before) {
+        Long afterId = after.id();
+        Long beforeId = before.id();
         VersionLayout afterLayout = dataVersions.layout(afterId);
         VersionLayout beforeLayout = dataVersions.layout(beforeId);
         Map<String, long[]> counts = repository.countChanges(afterId, beforeId);
@@ -146,8 +186,20 @@ public class SynthesisServiceImpl implements SynthesisService {
                                                int offset, int limit) {
         VersionLayout.Group layout = layoutOf(afterId, beforeId, group);
         int start = Math.max(0, offset);
+        RecordChange.Filter chosen = filter == null ? RecordChange.Filter.CHANGES : filter;
+        // Without search text, the total is in the saved summary: no need to count the two versions again.
+        Long known = query != null && !query.isBlank() ? null : saved(afterId, beforeId)
+                .flatMap(summary -> summary.groups().stream().filter(g -> g.group().equals(group)).findFirst())
+                .map(g -> switch (chosen) {
+                    case ADDED -> g.added();
+                    case REMOVED -> g.removed();
+                    case CHANGED -> g.changed();
+                    case UNCHANGED -> g.unchanged();
+                    case CHANGES -> g.added() + g.removed() + g.changed();
+                    case ALL -> g.added() + g.removed() + g.changed() + g.unchanged();
+                }).orElse(null);
         Map.Entry<Long, List<DataVersionRepository.Compared>> page = repository.compared(afterId, beforeId, group,
-                filter == null ? RecordChange.Filter.CHANGES : filter, query, start, Math.min(100, Math.max(1, limit)));
+                chosen, query, start, Math.min(100, Math.max(1, limit)), known);
         List<SynthesisRecordPageResponse.Row> rows = page.getValue().stream().map(record -> {
             RecordChange change = record.change();
             String summary = switch (change) {

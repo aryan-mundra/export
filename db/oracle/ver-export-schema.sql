@@ -128,13 +128,25 @@ CREATE TABLE ver_export_data_record (
     CONSTRAINT pk_ver_export_data_record PRIMARY KEY (family_id, group_name, record_key, first_version)
 );
 
--- The records of the version being taken, for the time of its transaction only (each session sees its own rows).
+-- The keys and hashes of the version being taken, for the time of its transaction only (each session sees its own
+-- rows). line_no is the record's line in the take's staging file: only the documents of new and changed records are
+-- then read from that file and written.
 CREATE GLOBAL TEMPORARY TABLE ver_export_data_stage (
     group_name  VARCHAR2(100 CHAR) NOT NULL,
     record_key  VARCHAR2(500 CHAR) NOT NULL,
     record_hash VARCHAR2(64 CHAR) NOT NULL,
-    doc         BLOB NOT NULL
+    line_no     NUMBER(19) NOT NULL
 ) ON COMMIT DELETE ROWS;
+
+-- The comparison of two data versions (the Synthesis summary), worked out once: versions never change once stored.
+CREATE TABLE ver_export_synthesis (
+    after_version_id  NUMBER(19) NOT NULL REFERENCES ver_export_data_version (id),
+    before_version_id NUMBER(19) NOT NULL REFERENCES ver_export_data_version (id),
+    summary           CLOB NOT NULL,                    -- JSON: the summary as the API answers it
+    created_at        TIMESTAMP(6) DEFAULT SYSTIMESTAMP,
+    CONSTRAINT pk_ver_export_synthesis PRIMARY KEY (after_version_id, before_version_id)
+);
+CREATE INDEX ix_ver_exp_synthesis_before ON ver_export_synthesis (before_version_id);
 
 -- Sends: one data version to chosen subscribers, one XML file each.
 CREATE TABLE ver_export_job (

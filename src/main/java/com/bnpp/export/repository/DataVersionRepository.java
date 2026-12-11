@@ -109,12 +109,11 @@ public class DataVersionRepository {
     // ------------------------------------------------------------------ storing records
 
     /**
-     * Stages the records of the version being taken (in this transaction only): each row is {group, key, hash, doc}.
-     * {@link #storeStaged} then stores what changed.
+     * Stages the keys of the version being taken (in this transaction only): each row is {group, key, hash, line}, where
+     * line is the record's line in the take's staging file. {@link #endChanged} and {@link #newLines} then work out what changed.
      */
     public void stage(List<Object[]> rows) {
-        List<Object[]> encoded = rows.stream().map(row -> new Object[] {row[0], row[1], row[2], bytes((String) row[3])}).toList();
-        jdbc.batchUpdate("INSERT INTO " + STAGE + " (group_name, record_key, record_hash, doc) VALUES (?, ?, ?, ?)", encoded);
+        jdbc.batchUpdate("INSERT INTO " + STAGE + " (group_name, record_key, record_hash, line_no) VALUES (?, ?, ?, ?)", rows);
     }
 
     /** A (group, key) staged twice, if any: [group, key]. */
@@ -124,18 +123,32 @@ public class DataVersionRepository {
     }
 
     /**
-     * Makes the staged records version {@code number} of the list, the newest: the records of the previous newest
-     * version that are gone or changed end at this version, and the new or changed ones start at it. Unchanged
-     * records are not written. The list must be locked ({@link #lockList}).
+     * Ends at version {@code number} the current records of the list that are gone or changed in the staged version.
+     * Afterwards the list's current records are exactly its unchanged ones. The list must be locked ({@link #lockList}).
      */
-    public void storeStaged(Long familyId, int number) {
+    public void endChanged(Long familyId, int number) {
         jdbc.update("UPDATE " + RECORDS + " r SET r.end_version = ? WHERE r.family_id = ? AND r.end_version IS NULL"
-                + " AND NOT EXISTS (SELECT 1 FROM " + STAGE + " s WHERE s.group_name = r.group_name AND s.record_key = r.record_key"
-                + " AND s.record_hash = r.record_hash)", number, familyId);
-        jdbc.update("INSERT INTO " + RECORDS + " (family_id, group_name, record_key, first_version, record_hash, doc)"
-                + " SELECT ?, s.group_name, s.record_key, ?, s.record_hash, s.doc FROM " + STAGE + " s WHERE NOT EXISTS (SELECT 1 FROM "
-                + RECORDS + " r WHERE r.family_id = ? AND r.group_name = s.group_name AND r.record_key = s.record_key"
-                + " AND r.end_version IS NULL)", familyId, number, familyId);
+                + " AND NOT EXISTS (SELECT 1 FROM " + STAGE + " s WHERE s.group_name = r.group_name"
+                + " AND s.record_key = r.record_key AND s.record_hash = r.record_hash)", number, familyId);
+    }
+
+    /**
+     * The staging-file lines of the new and changed records (staged, with no current record of the same key once
+     * {@link #endChanged} ran), in increasing order, given one at a time. The query reads the data as it was when it
+     * started, so records written by {@code line} meanwhile do not change what it gives.
+     */
+    public void newLines(Long familyId, java.util.function.LongConsumer line) {
+        jdbc.query("SELECT s.line_no FROM " + STAGE + " s WHERE NOT EXISTS (SELECT 1 FROM " + RECORDS + " r WHERE r.family_id = ?"
+                + " AND r.group_name = s.group_name AND r.record_key = s.record_key AND r.end_version IS NULL) ORDER BY s.line_no",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs -> line.accept(rs.getLong(1)), familyId);
+    }
+
+    /** Writes new or changed records, starting at version {@code number}: each row is {group, key, hash, document}. */
+    public void insertRecords(Long familyId, int number, List<Object[]> rows) {
+        List<Object[]> encoded = rows.stream()
+                .map(row -> new Object[] {familyId, row[0], row[1], number, row[2], bytes((String) row[3])}).toList();
+        jdbc.batchUpdate("INSERT INTO " + RECORDS + " (family_id, group_name, record_key, first_version, record_hash, doc)"
+                + " VALUES (?, ?, ?, ?, ?, ?)", encoded);
     }
 
     // ------------------------------------------------------------------ reading records
@@ -234,9 +247,12 @@ public class DataVersionRepository {
         }
     }
 
-    /** One page of a group's records across both versions, filtered by change and key text: the total and the page. */
+    /**
+     * One page of a group's records across both versions, filtered by change and key text: the total and the page.
+     * {@code knownTotal}, when given, is the total already known (it is then not counted again).
+     */
     public Map.Entry<Long, List<Compared>> compared(Long afterId, Long beforeId, String group, RecordChange.Filter filter, String query,
-                                                     int offset, int limit) {
+                                                     int offset, int limit, Long knownTotal) {
         At after = at(afterId);
         At before = at(beforeId);
         // Every key of either version once: the newer version's records (with the older one's when present), then
@@ -261,7 +277,7 @@ public class DataVersionRepository {
             from += " AND LOWER(u.record_key) LIKE ? ESCAPE '\\'";
             binds.add("%" + SqlUtils.likeEscape(query.trim().toLowerCase(java.util.Locale.ROOT)) + "%");
         }
-        Long total = jdbc.queryForObject("SELECT COUNT(*)" + from, Long.class, binds.toArray());
+        Long total = knownTotal != null ? knownTotal : jdbc.queryForObject("SELECT COUNT(*)" + from, Long.class, binds.toArray());
         List<Object> pageBinds = new ArrayList<>(binds);
         pageBinds.add(offset);
         pageBinds.add(limit);

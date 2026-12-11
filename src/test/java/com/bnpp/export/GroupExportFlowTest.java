@@ -143,6 +143,9 @@ class GroupExportFlowTest {
         // ---- Synthesis between the two versions.
         String base = "/api/data-versions/" + second + "/compare/" + first;
         String summary = asMaker(get(base + "/summary"));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ver_export_synthesis WHERE after_version_id = ? AND before_version_id = ?",
+                Integer.class, second, first), "the summary is saved once worked out");
+        assertEquals(summary, asMaker(get(base + "/summary")), "and given again as saved");
         assertEquals(List.of(1, 0, 2, 0), List.of(JsonPath.read(summary, "$.groups[0].added"), JsonPath.read(summary, "$.groups[0].removed"),
                 JsonPath.read(summary, "$.groups[0].changed"), JsonPath.read(summary, "$.groups[0].unchanged")));
         assertEquals(1, ((Number) JsonPath.read(summary, "$.groups[1].unchanged")).intValue());
@@ -156,6 +159,8 @@ class GroupExportFlowTest {
         assertEquals(List.of("CHANGED", "CHANGED", "ADDED"), JsonPath.read(records, "$.records[*].change"));
         assertEquals("birth_year changed · person_addresses: 1 value changed · person_names: 1 removed", JsonPath.read(records, "$.records[0].summary"));
         assertEquals(1, ((Number) JsonPath.read(asMaker(get(base + "/records?group=person&change=ADDED")), "$.total")).intValue());
+        assertEquals(3, ((Number) JsonPath.read(records, "$.total")).intValue(), "total from the saved summary");
+        assertEquals(1, ((Number) JsonPath.read(asMaker(get(base + "/records?group=person&q=3")), "$.total")).intValue(), "counted with a search text");
         List<Map<String, Object>> differences = JsonPath.read(asMaker(get(base + "/record?group=person&key=1")), "$.differences");
         assertTrue(differences.stream().anyMatch(d -> "person_address 11".equals(d.get("path")) && "Paris".equals(d.get("before"))
                 && "Lyon".equals(d.get("after"))), differences.toString());

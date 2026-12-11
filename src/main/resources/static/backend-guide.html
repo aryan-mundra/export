@@ -93,7 +93,7 @@ window.FLOWS = (function () {
     var T = {
         user: "ver_export_user", list: "ver_export_list", tpl: "ver_export_template", field: "ver_export_template_field",
         filter: "ver_export_template_filter", sub: "ver_export_subscriber", dv: "ver_export_data_version",
-        rec: "ver_export_data_record", stage: "ver_export_data_stage", job: "ver_export_job", jobsub: "ver_export_job_subscriber",
+        rec: "ver_export_data_record", stage: "ver_export_data_stage", syn: "ver_export_synthesis", job: "ver_export_job", jobsub: "ver_export_job_subscriber",
         del: "ver_export_delivery", audit: "ver_export_audit"
     };
     var OWNER = "Only a List Owner (approver)";
@@ -361,11 +361,11 @@ window.FLOWS = (function () {
               "Reads the data of every group from the source tables, record by record, building each record as one document and a fingerprint (SHA-256) of the layout and every record.",
               "Compares the fingerprint with the newest stored version. If it is the same, nothing is stored and the newest version is returned (“created: false”).",
               "Otherwise it locks the list row (one take at a time), checks again that nobody stored the same data meanwhile, and stores the version.",
-              "Storing: a header row (number, fingerprint, records, records per group, layout), then only the records that are new or changed are added; records that changed or went away are closed at this version number. Unchanged records are not copied.",
+              "Storing: a header row (number, fingerprint, records, records per group, layout). The key and hash of every record go to a temporary table; records that changed or went away are closed at this version number; then only the new and changed records are written, their content read from the take's working file. Unchanged records are neither copied nor staged.",
               "Writes a line in the audit log."],
           db: [{ t: SRC, a: "R", w: "the current data of the list's groups" }, { t: T.tpl, a: "R", w: "the version in use and its columns" }, { t: T.field, a: "R", w: "columns" },
                { t: T.dv, a: "R/W", w: "compares fingerprints; adds the header" }, { t: T.list, a: "R", w: "locked during the take" },
-               { t: T.stage, a: "W", w: "temporary table holding the records while comparing (emptied at commit)" },
+               { t: T.stage, a: "W", w: "temporary table holding each record's key and hash while comparing (emptied at commit)" },
                { t: T.rec, a: "R/W", w: "adds new or changed records, closes changed or removed ones" }, { t: T.audit, a: "W", w: "records the new version" }],
           next: [
               "The send page opens for that data version (number, records, creation time) with a Download XML button and the subscriber list to send to.",
@@ -417,10 +417,12 @@ window.FLOWS = (function () {
           what: "How many records were added, removed, changed and unchanged, per group and per table.",
           steps: [
               "Checks both versions belong to the same list.",
+              "If this pair of versions was compared before, answers the saved summary at once (versions never change, so it stays true). Otherwise works it out as below and saves it.",
               "Reads both layouts (groups, tables, columns) and notes columns added or removed.",
               "Counts in the database, record by record, what is only in the newer version (added), only in the older one (removed), in both with different content (changed) and in both with the same content (unchanged).",
               "Works out which columns changed in how many records."],
-          db: [{ t: T.dv, a: "R", w: "the two version headers and layouts" }, { t: T.rec, a: "R", w: "the records of both versions, compared by their hashes" }],
+          db: [{ t: T.dv, a: "R", w: "the two version headers and layouts" }, { t: T.syn, a: "R/W", w: "the saved summary, or saves it the first time" },
+               { t: T.rec, a: "R", w: "the records of both versions, compared by their hashes (first time only)" }],
           next: ["The Synthesis screen draws the cards per group (added / removed / changed / unchanged) and then loads the first page of records."] },
         { m: "GET", p: /^\/api\/data-versions\/\d+\/compare\/\d+\/records$/, title: "Compare two versions: records", who: ANY,
           what: "A page of 50 records with what happened to each (new, removed, changed, same).",

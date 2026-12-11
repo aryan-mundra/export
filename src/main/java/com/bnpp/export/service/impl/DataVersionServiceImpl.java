@@ -146,20 +146,23 @@ public class DataVersionServiceImpl implements DataVersionService {
     }
 
     /**
-     * Stores the staged file as the list's new newest version: its header, then its records through the staging
-     * table, where only the new and changed records are written. The list is locked.
+     * Stores the staged file as the list's new newest version: its header; then the key and hash of every record go to
+     * the staging table, the records that went or changed are ended, and only the new and changed records are written,
+     * their documents read from the file. The list is locked.
      */
     private Long store(FormatTemplate template, String layout, String fingerprint, Map<String, Long> counts, Path staging) {
+        Long familyId = template.getFamilyId();
         long total = counts.values().stream().mapToLong(Long::longValue).sum();
-        int number = versions.nextNumber(template.getFamilyId());
-        Long id = versions.insert(template.getFamilyId(), template.getId(), template.getVersionNumber(), template.getName(),
+        int number = versions.nextNumber(familyId);
+        Long id = versions.insert(familyId, template.getId(), template.getVersionNumber(), template.getName(),
                 number, fingerprint, total, counts, layout, CurrentUser.displayName());
         List<Object[]> batch = new ArrayList<>(PAGE);
         try (BufferedReader in = Files.newBufferedReader(staging, StandardCharsets.UTF_8)) {
+            long lineNo = 0;
             String line;
             while ((line = in.readLine()) != null) {
                 String[] parts = line.split("\t", 4);
-                batch.add(new Object[] {parts[0], parts[1], parts[2], parts[3]});
+                batch.add(new Object[] {parts[0], parts[1], parts[2], lineNo++});
                 if (batch.size() == PAGE) {
                     versions.stage(batch);
                     batch.clear();
@@ -174,8 +177,41 @@ public class DataVersionServiceImpl implements DataVersionService {
         versions.stagedTwice().ifPresent(twice -> {
             throw new BadRequestException("Group " + twice[0] + " has key " + twice[1] + " twice: the root key must be unique");
         });
-        versions.storeStaged(template.getFamilyId(), number);
+        versions.endChanged(familyId, number);
+        writeNewRecords(familyId, number, staging);
         return id;
+    }
+
+    /** Writes the new and changed records of version {@code number}, reading the file once, in line order. */
+    private void writeNewRecords(Long familyId, int number, Path staging) {
+        List<Object[]> batch = new ArrayList<>(PAGE);
+        try (BufferedReader in = Files.newBufferedReader(staging, StandardCharsets.UTF_8)) {
+            long[] next = {0};
+            versions.newLines(familyId, wanted -> {
+                try {
+                    String line;
+                    do {
+                        line = in.readLine();
+                        if (line == null) {
+                            throw new IllegalStateException("Staging file ended before line " + wanted);
+                        }
+                    } while (next[0]++ < wanted);
+                    String[] parts = line.split("\t", 4);
+                    batch.add(new Object[] {parts[0], parts[1], parts[2], parts[3]});
+                } catch (IOException ex) {
+                    throw new UncheckedIOException(ex);
+                }
+                if (batch.size() == PAGE) {
+                    versions.insertRecords(familyId, number, batch);
+                    batch.clear();
+                }
+            });
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+        if (!batch.isEmpty()) {
+            versions.insertRecords(familyId, number, batch);
+        }
     }
 
     // ------------------------------------------------------------------ reading
