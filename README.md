@@ -55,6 +55,8 @@ Every endpoint that can return many rows is paged (`offset`, `limit`; default 25
 
 * `src/main/resources/static/backend-guide.html`: the backend guide (API flows and edge case points), served at `/` when the backend runs.
 * `docs/angular-guide.html`: the frontend (`frontend` branch) explained for a Java developer; open the file in a browser.
+* `docs/kt-demo.html`: the backend guide with the app and sample data packed in, for KT sessions. Double-click it: it needs no server,
+  no database and no internet, and nothing is saved (sign in as `maker` or `approver`, any password).
 
 ## API explorer
 
