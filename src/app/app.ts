@@ -4,6 +4,7 @@ import { NavigationEnd, Router, RouterOutlet } from "@angular/router";
 import { filter } from "rxjs";
 import { Badges } from "./core/badges";
 import { Layers } from "./core/layers";
+import { Loader } from "./core/loader";
 import { Session } from "./core/session";
 import { Toast } from "./core/toast";
 
@@ -27,6 +28,7 @@ export class App {
     readonly badges = inject(Badges);
     readonly toast = inject(Toast);
     readonly layers = inject(Layers);
+    readonly loader = inject(Loader);
     private readonly router = inject(Router);
     readonly page = signal("dashboard");
     readonly loginError = signal<string | null>(null);

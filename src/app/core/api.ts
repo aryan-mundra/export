@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from "@angular/common/http";
 import { Injectable, inject } from "@angular/core";
 import { Subject, firstValueFrom } from "rxjs";
 import { environment } from "../../environments/environment";
+import { Loader } from "./loader";
 
 /**
  * Calls the backend's REST API with the session cookie (withCredentials), as the page did with fetch: JSON in and
@@ -10,6 +11,7 @@ import { environment } from "../../environments/environment";
 @Injectable({ providedIn: "root" })
 export class Api {
     private readonly http = inject(HttpClient);
+    private readonly loader = inject(Loader);
     /** Emits when the session has ended (a 401). */
     readonly signedOut = new Subject<void>();
 
@@ -35,6 +37,7 @@ export class Api {
     }
 
     private async request<T>(method: string, url: string, body?: unknown): Promise<T> {
+        const counted = this.loader.start();
         try {
             const text = await firstValueFrom(this.http.request(method, environment.apiBase + url, {
                 body: body === undefined ? undefined : body,
@@ -49,6 +52,8 @@ export class Api {
             }
             const data = typeof error.error === "string" ? parse(error.error) : error.error;
             throw new Error((data && data.message) || "Request failed");
+        } finally {
+            this.loader.end(counted);
         }
     }
 }

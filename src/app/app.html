@@ -79,6 +79,7 @@
     </div>
 </aside>
 <main id="main">@if (session.entered()) {<router-outlet style="display: none"></router-outlet>}</main>
+@if (loader.visible()) {<div id="loader" class="loader" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="loader.percent()"><span>Loading… {{ loader.percent() }}%</span><div class="loader-track"><div class="loader-fill" [style.width.%]="loader.percent()"></div></div></div>}
 <div id="toast" [class]="toast.className()" role="status">@if (toast.message()) {<span>{{ toast.message() }}</span>}@if (toast.action(); as action) {<button type="button" class="toast-action" (click)="toast.runAction()">{{ action.label }}</button>}</div>
 <div id="modal-root">@if (layers.modal(); as modal) {<ng-container [ngTemplateOutlet]="modal"></ng-container>}</div>
 @if (layers.overlay(); as overlay) {<ng-container [ngTemplateOutlet]="overlay"></ng-container>}
